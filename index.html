@@ -135,6 +135,23 @@
   button.btn:focus-visible, .panel button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
   button.btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
+  /* how-to-play card (shown over the board until the first "Got it") */
+  .frame { position: relative; }
+  .howto { position: absolute; inset: 11px; z-index: 100000; border-radius: 11px; background: rgba(8,37,25,0.9); display: flex; align-items: center; justify-content: center; padding: 14px; box-sizing: border-box; overflow: auto; animation: howtoIn 0.25s ease-out; }
+  @keyframes howtoIn { from { opacity: 0; } to { opacity: 1; } }
+  .howto-card { width: 100%; max-width: 340px; margin: auto; box-sizing: border-box; background: var(--snow); color: var(--ink); border-radius: 18px; padding: 16px 16px 14px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 10px 24px rgba(0,0,0,0.45); }
+  .howto-card h2 { margin: 0; text-align: center; font-family: var(--font-display); font-size: 30px; line-height: 1; color: var(--red-deep); }
+  .howto-step { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; line-height: 1.3; }
+  .howto-step .n { flex: none; width: 28px; height: 28px; border-radius: 50%; color: #fff; font-weight: 800; font-size: 15px; display: flex; align-items: center; justify-content: center; background: var(--red); }
+  .howto-step .n2 { background: var(--green); }
+  .howto-step .n3 { background: #A9780A; }
+  .howto-note { margin: 0; text-align: center; font-size: 13px; font-weight: 600; color: #3E5248; }
+  .howto-card .btn { align-self: stretch; min-height: 48px; margin-top: 2px; }
+  button.howto-help { appearance: none; cursor: pointer; font: inherit; font-weight: 800; font-size: 14px; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 2px solid var(--gold); background: transparent; color: var(--gold); display: flex; align-items: center; gap: 8px; margin: 2px auto 0; }
+  button.howto-help b { width: 22px; height: 22px; border-radius: 50%; background: var(--gold); color: var(--pine-deep); display: flex; align-items: center; justify-content: center; font-size: 14px; }
+  button.howto-help:hover { background: var(--gold); color: var(--pine-deep); }
+  button.howto-help:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+
   .empty { padding: 28px 18px; text-align: center; background: var(--snow); color: var(--ink); border-radius: 18px; box-shadow: 0 8px 0 rgba(0,0,0,0.25); }
   .empty h2 { margin: 0 0 4px; font-family: var(--font-display); font-size: 36px; color: var(--red); line-height: 1.05; }
   .empty p { margin: 0; }
@@ -1157,6 +1174,16 @@ const MODES = {
     lede: "Somewhere in the school, this exact spot is waiting. Find it."
   }
 };
+const HOWTO = {
+  scrambled: ["Tap one piece, then tap another to swap them.", "Keep swapping until the picture is rebuilt.", "Then go find the spot in the school!"],
+  slide: ["Tap a piece next to the empty space to slide it over.", "Keep sliding until the picture is back together.", "Then go find the spot in the school!"],
+  jigsaw: ["Drag a piece onto the board.", "It clicks into place when it fits.", "Finish the picture, then go find the spot!"],
+  reveal: ["Brush the snow away with your finger or mouse.", "Keep going until the photo shows.", "Then go find the spot in the school!"],
+  unwrap: ["Tear the paper away with your finger or mouse.", "Keep going until the photo shows.", "Then go find the spot in the school!"],
+  pattern: ["Look at the ornament pattern.", "Finish the pattern to unwrap the photo.", "Then go find the spot in the school!"],
+  riddle: ["Read the riddle.", "Unscramble the letters to spell the answer.", "Unwrap the photo, then go find the spot!"],
+  match: ["Flip two cards at a time.", "Find the matching pals (three pairs in all).", "Unwrap the photo, then go find the spot!"]
+};
 const modeOf = (h) => (MODES[h.mode] ? h.mode : "scrambled");
 const rand = (n) => Math.floor(Math.random() * n);
 
@@ -1192,7 +1219,7 @@ function renderGame() {
   if (!game) return;
   const hunt = game.hunt, mode = modeOf(hunt), M = MODES[mode];
   $("dateLabel").textContent = "· " + prettyDate(hunt.date);
-  $("lede").textContent = M.lede;
+  $("lede").textContent = M.plain ? M.lede : "";
 
   if (game.preview) {
     play.appendChild(el("div", { class: "pv" }, el("span", { text: game.note || "Previewing the student view. Results aren\u2019t saved." }),
@@ -1210,7 +1237,7 @@ function renderGame() {
     play.appendChild(frameEl);
     if (!M.plain) play.appendChild(el("div", { class: "status" }, orn("Moves", "st-moves", "0"), orn("Time", "st-time", "0:00"), orn("Rank", "st-rank", "—")));
     play.appendChild(below);
-    let won = false;
+    let won = false, howtoCard = null, howtoBtn = null;
 
     const start = () => {
       if (st.startedAt || won) return;
@@ -1233,6 +1260,8 @@ function renderGame() {
     };
     const win = () => {
       if (won) return; won = true; stop();
+      if (howtoCard) { howtoCard.remove(); howtoCard = null; }
+      if (howtoBtn) howtoBtn.hidden = true;
       below.textContent = "";
       const line = el("p", { class: "winline" });
       below.appendChild(el("div", { class: "msg", role: "status" },
@@ -1242,6 +1271,29 @@ function renderGame() {
       recordResult(hunt, st, line);
     };
     M.build({ frame: frameEl, hunt, img, win, start, move });
+    const steps = HOWTO[mode];
+    if (steps && !M.plain) {
+      const seenKey = "hunt-howto-" + mode;
+      let seen = false; try { seen = !!localStorage.getItem(seenKey); } catch (e) { /* fine */ }
+      const closeHowto = () => {
+        if (howtoCard) { howtoCard.remove(); howtoCard = null; }
+        if (!game || !game.preview) { try { localStorage.setItem(seenKey, "1"); } catch (e) { /* fine */ } }
+      };
+      const openHowto = () => {
+        if (howtoCard || won) return;
+        howtoCard = el("div", { class: "howto", role: "dialog", "aria-label": "How to play" },
+          el("div", { class: "howto-card" },
+            el("h2", { text: "How to play" }),
+            steps.map((t, i) => el("div", { class: "howto-step" }, el("span", { class: "n n" + (i + 1), text: String(i + 1) }), el("span", { text: t }))),
+            el("p", { class: "howto-note", text: "Your timer starts on your first move." }),
+            el("button", { type: "button", class: "btn primary", text: "Got it, let\u2019s go", onclick: closeHowto })));
+        frameEl.appendChild(howtoCard);
+        const gb = howtoCard.querySelector("button"); if (gb) gb.focus({ preventScroll: true });
+      };
+      howtoBtn = el("button", { type: "button", class: "howto-help", onclick: openHowto }, el("b", { "aria-hidden": "true", text: "?" }), "How to play");
+      play.insertBefore(howtoBtn, below);
+      if (!seen) openHowto();
+    }
     if (!M.plain) addActions(false);
     refreshRankStat();
   };
