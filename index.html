@@ -152,6 +152,19 @@
   button.howto-help:hover { background: var(--gold); color: var(--pine-deep); }
   button.howto-help:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 
+  /* envelope winner banner (above the leaderboard) */
+  .envwin { display: flex; align-items: center; gap: 14px; padding: 14px 16px; margin-bottom: 18px; border-radius: 18px; color: var(--ink);
+    background: linear-gradient(135deg, #FFF9E6, #FBEBC0); border: 2px solid var(--gold); box-shadow: 0 6px 0 rgba(0,0,0,0.18), 0 10px 22px rgba(0,0,0,0.25); }
+  .envwin-ic { flex: none; width: 56px; height: 56px; }
+  .envwin-ic svg { display: block; width: 100%; height: 100%; }
+  .envwin-eb { margin: 0 0 4px; font-weight: 800; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--red-deep); }
+  .envwin-t { margin: 0; font-weight: 600; font-size: 16px; line-height: 1.4; }
+  .envwin-t b { font-weight: 800; }
+  .envform { margin-bottom: 18px; }
+  .envform h2 { font-size: 26px; }
+  .envrow { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+  .envrow label { flex: 1 1 140px; }
+  .envrow label.wide { flex: 2 1 200px; }
   .empty { padding: 28px 18px; text-align: center; background: var(--snow); color: var(--ink); border-radius: 18px; box-shadow: 0 8px 0 rgba(0,0,0,0.25); }
   .empty h2 { margin: 0 0 4px; font-family: var(--font-display); font-size: 36px; color: var(--red); line-height: 1.05; }
   .empty p { margin: 0; }
@@ -1865,13 +1878,41 @@ function buildRiddle({ frame, hunt, img, win, start, move }) {
 let boardTab = "day", boardDate = null, boardData = null, boardBusy = false, boardPending = false, confirmClear = null;
 let mySeason = null, showNames = true;
 
+let winner = null;
+function winnerBanner(w) {
+  if (!w || !w.name) return null;
+  const ic = el("span", { class: "envwin-ic", "aria-hidden": "true" });
+  ic.innerHTML = '<svg viewBox="0 0 56 56" aria-hidden="true" focusable="false"><rect x="6" y="14" width="44" height="30" rx="4" fill="#F6FAF7" stroke="#8E1F2C" stroke-width="2.5"/><path d="M7 16l21 16L49 16" fill="none" stroke="#8E1F2C" stroke-width="2.5" stroke-linejoin="round"/><circle cx="28" cy="32" r="5" fill="#CC2F40" stroke="#8E1F2C" stroke-width="1.5"/><path d="M46 6l1.6 3.4 3.4 1.6-3.4 1.6L46 16l-1.6-3.4L41 11l3.4-1.6z" fill="#F4C54F"/><path d="M10 4l1.1 2.4 2.4 1.1-2.4 1.1L10 11 8.900 8.600 6.500 7.500l2.400-1.100z" fill="#F4C54F"/></svg>';
+  return el("div", { class: "envwin", role: "status" }, ic,
+    el("div", {},
+      el("p", { class: "envwin-eb", text: "Envelope found" }),
+      el("p", { class: "envwin-t" }, "Congratulations to ", (w.grade ? w.grade + " " : ""), el("b", { text: w.name }),
+        " for finding yesterday\u2019s envelope, claiming both the \u03BA\u03BB\u03AD\u03BF\u03C2 and the secret prize!")));
+}
+async function saveWinner(grade, name) {
+  try { const r = await gas("adminSetWinner", grade, name); winner = r && r.winner ? r.winner : null; loadBoard(); }
+  catch (e) { note("Couldn\u2019t save the winner: " + friendly(e), true); }
+}
+function winnerForm(w) {
+  const sel = el("select", { id: "envGrade" }, [["senior", "Senior"], ["junior", "Junior"], ["sophomore", "Sophomore"], ["freshman", "Freshman"], ["", "(no class year)"]]
+    .map((o) => el("option", { value: o[0], selected: (w ? w.grade : "senior") === o[0] }, o[1])));
+  const inp = el("input", { type: "text", id: "envName", maxlength: "60", autocomplete: "off", placeholder: "First Last", value: w ? w.name : "" });
+  return el("form", { class: "panel envform", onsubmit: (e) => { e.preventDefault(); saveWinner(sel.value, inp.value); } },
+    el("h2", { text: "Envelope winner" }),
+    el("div", { class: "envrow" }, el("label", { for: "envGrade" }, "Class year", sel), el("label", { for: "envName", class: "wide" }, "Student name", inp)),
+    el("div", { class: "acts" },
+      el("button", { type: "submit", class: "sm go", text: "Show to students" }),
+      el("button", { type: "button", class: "sm", text: "Clear", disabled: !w, onclick: () => saveWinner("", "") })),
+    el("p", { class: "muted", text: "Students see this above the leaderboard until you clear it. Change it each day." }));
+}
+
 async function loadBoard() {
   if (boardBusy) return;
   boardBusy = true;
   try {
     const d = await gasRetry(2, "getBoard", boardTab, boardTab === "day" ? boardDate : null);
     syncClock(d.serverNow);
-    boardData = d; boardDate = d.date; mySeason = d.mySeason; showNames = d.showNames;
+    boardData = d; boardDate = d.date; mySeason = d.mySeason; showNames = d.showNames; winner = d.winner || null;
     renderBoard(); refreshRankStat(); applyLounge();
   } catch (e) { /* keep showing the last board */ }
   boardBusy = false;
@@ -1964,6 +2005,8 @@ function renderBoard() {
 
   root.hidden = false;
   root.textContent = "";
+  const wb = winnerBanner(winner); if (wb) root.appendChild(wb);
+  if (full) root.appendChild(winnerForm(winner));
   root.appendChild(el("div", { class: "panel" },
     el("h2", { text: "Leaderboard" }),
     el("div", { class: "tabs", role: "tablist" }, tabBtn("day", "Day"), tabBtn("season", "All days")),
@@ -1990,6 +2033,7 @@ async function loadBoardScreen() {
         : el("p", { class: "muted", text: kind === "season" ? "No results yet." : "No finishers yet." }));
     const root = $("board");
     root.hidden = false; root.textContent = "";
+    const wb = winnerBanner(d.winner); if (wb) root.appendChild(wb);
     root.appendChild(el("div", { class: "bigboard" }, col("Today", d.day, "day"), col("All days", d.season, "season")));
     root.appendChild(el("p", { class: "foot", text: "Updates every 30 seconds · last updated " + new Date(d.updatedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" }) }));
   } catch (e) { /* keep the last screen */ }
