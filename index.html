@@ -3275,21 +3275,23 @@ const s = big ? 12 : 7.5, sp = bulbSprite(col, s), cy = y + sp.by;
 /* ---------- the lights report which were tapped; the server alone decides whether anything special happens ---------- */
 (function () {
   const BULB = ["red", "yellow", "green", "blue"];
-  let hist = [], timer = null, lastTap = 0, lastSend = 0, running = false;
+  let hist = [], idxs = [], timer = null, lastTap = 0, lastSend = 0, running = false;
   document.addEventListener("click", (e) => {
     const b = e.target && e.target.closest && e.target.closest(".bulb");
     if (!b) return;
     const i = Array.prototype.indexOf.call(b.parentNode.children, b), now = Date.now();
-    if (now - lastTap > 12000) hist = [];
-    lastTap = now; hist.push(BULB[i % 4]); hist = hist.slice(-12);
-    clearTimeout(timer); timer = setTimeout(send, 1200);
+    if (now - lastTap > 12000) { hist = []; idxs = []; }
+    lastTap = now; hist.push(BULB[i % 4]); hist = hist.slice(-12); idxs.push(i); idxs = idxs.slice(-12);
+    clearTimeout(timer); timer = setTimeout(send, 700);
   });
   async function send() {
-    if (hist.length < 6 || running || Date.now() - lastSend < 3000) return;
+    if (hist.length < 6) return;
+    const wait = 2500 - (Date.now() - lastSend);
+    if (running || wait > 0) { clearTimeout(timer); timer = setTimeout(send, Math.max(wait, 400)); return; }
     lastSend = Date.now(); running = true;
     try {
-      const r = await gas("bulbSeq", hist.slice(-6));
-      if (r && r.ok && r.code) { hist = []; const s = document.createElement("script"); s.textContent = r.code; document.head.appendChild(s); s.remove(); }
+      const r = await gas("bulbSeq", hist.slice(-6), idxs.slice(-12));
+      if (r && r.ok && r.code) { hist = []; idxs = []; const s = document.createElement("script"); s.textContent = r.code; document.head.appendChild(s); s.remove(); }
     } catch (e) { /* nothing special happens */ }
     running = false;
   }
