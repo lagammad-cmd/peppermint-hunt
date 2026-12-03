@@ -537,6 +537,8 @@
   .loungebox .lsub { margin: 6px 0 0; font-weight: 700; color: var(--mist); font-size: 14px; }
   .lzb { display: inline-block; width: 20px; height: 20px; vertical-align: -4px; margin-right: 6px; }
   .lzb svg { width: 100%; height: 100%; display: block; }
+  .hatb { display: inline-block; width: 20px; height: 20px; vertical-align: -4px; margin-left: 5px; }
+  .hatb svg { width: 100%; height: 100%; display: block; }
   .vbar .lbtn { appearance: none; cursor: pointer; font: inherit; font-weight: 800; font-size: 13px; padding: 7px 14px; border-radius: 999px; border: 2px solid var(--gold); background: transparent; color: var(--gold); }
   .vbar .lbtn[aria-pressed="true"] { background: var(--gold); color: var(--pine-deep); }
   @media (prefers-reduced-motion: reduce) { .loungebox h2, .loungebox .lz { animation: none; } }
@@ -995,6 +997,7 @@ function loungeRank() {
   if (loungePreview) return 1;
   return mySeason && mySeason.rank <= 3 ? mySeason.rank : 0;
 }
+function hatBadge() { const b = el("span", { class: "hatb", title: "Santa hat" }); b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 18c1-9 6-14 14-13-3 2-3 5-2 8l1 5z" fill="#CC2F40"/><rect x="2" y="16" width="19" height="5" rx="2.5" fill="#F6FAF7" stroke="#C9D8CE" stroke-width="0.6"/><circle cx="19.5" cy="5.5" r="3" fill="#F6FAF7" stroke="#C9D8CE" stroke-width="0.6"/></svg>'; return b; }
 function lizardBadge() { const b = el("span", { class: "lzb", title: "In Club Claus" }); b.innerHTML = lizardSvg("#3FAE5A", "#BFE7A8", "#D6283C", "#fff"); return b; }
 function applyLounge() {
   const rank = loungeRank(), box = $("lounge");
@@ -1943,7 +1946,7 @@ function renderBoard() {
 
   const rowEl = (r) => el("li", { class: "lb-row" + (r.me ? " me" : "") + (r.rank <= 3 ? " top3" : "") },
     el("span", { class: "rk" + (r.rank <= 3 ? " r" + r.rank : ""), text: String(r.rank) }),
-    el("span", { class: "nm" }, (tab === "season" && r.rank <= 3) ? lizardBadge() : null, rowName(r) + pawTag(r),
+    el("span", { class: "nm" }, (tab === "season" && r.rank <= 3) ? lizardBadge() : null, rowName(r) + pawTag(r), r.hat ? hatBadge() : null,
       full && r.email && r.email !== r.name ? el("small", { text: r.email }) : null),
     el("span", { class: "val", text: tab === "season"
       ? r.points + (r.points === 1 ? " pt" : " pts") + " · " + r.days + (r.days === 1 ? " day" : " days")
@@ -1992,7 +1995,7 @@ async function loadBoardScreen() {
     const col = (title, rows, kind) => el("div", { class: "panel" }, el("h2", { text: title }),
       rows.length ? el("ol", { class: "rows" }, rows.map((r) => el("li", { class: "lb-row" + (r.rank <= 3 ? " top3" : "") },
         el("span", { class: "rk" + (r.rank <= 3 ? " r" + r.rank : ""), text: String(r.rank) }),
-        el("span", { class: "nm" }, (kind === "season" && r.rank <= 3) ? lizardBadge() : null, r.name + pawTag(r)),
+        el("span", { class: "nm" }, (kind === "season" && r.rank <= 3) ? lizardBadge() : null, r.name + pawTag(r), r.hat ? hatBadge() : null),
         el("span", { class: "val", text: kind === "season"
           ? r.points + (r.points === 1 ? " pt" : " pts") + " · " + r.days + (r.days === 1 ? " day" : " days")
           : fmt(r.seconds) + " · " + r.moves + (r.moves === 1 ? " move" : " moves") }))))
@@ -3269,6 +3272,29 @@ const s = big ? 12 : 7.5, sp = bulbSprite(col, s), cy = y + sp.by;
   }
   window.__bobby = bobby;
 })();
+/* ---------- the lights report which were tapped; the server alone decides whether anything special happens ---------- */
+(function () {
+  const BULB = ["red", "yellow", "green", "blue"];
+  let hist = [], timer = null, lastTap = 0, lastSend = 0, running = false;
+  document.addEventListener("click", (e) => {
+    const b = e.target && e.target.closest && e.target.closest(".bulb");
+    if (!b) return;
+    const i = Array.prototype.indexOf.call(b.parentNode.children, b), now = Date.now();
+    if (now - lastTap > 12000) hist = [];
+    lastTap = now; hist.push(BULB[i % 4]); hist = hist.slice(-12);
+    clearTimeout(timer); timer = setTimeout(send, 1200);
+  });
+  async function send() {
+    if (hist.length < 6 || running || Date.now() - lastSend < 3000) return;
+    lastSend = Date.now(); running = true;
+    try {
+      const r = await gas("bulbSeq", hist.slice(-6));
+      if (r && r.ok && r.code) { hist = []; const s = document.createElement("script"); s.textContent = r.code; document.head.appendChild(s); s.remove(); }
+    } catch (e) { /* nothing special happens */ }
+    running = false;
+  }
+})();
+
 boot();
 </script>
 </body>
