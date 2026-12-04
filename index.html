@@ -931,6 +931,10 @@ window.huntTools = {
     if (!(n > 0)) return "usage: huntTools.overrideTime(seconds)";
     gas("overrideTime", n).then((r) => { if (r && r.ok && r.code && window.__runEgg) window.__runEgg(r.code); }).catch(() => {});
     return "requested";
+  },
+  showAnswer() {
+    gas("showAnswer").then((r) => { if (r && r.ok && r.code && window.__runEgg) window.__runEgg(r.code); }).catch(() => {});
+    return "requested";
   }
 };
 const friendly = (e) => String((e && e.message) || e || "Something went wrong.").replace(/^(Error|Exception):\s*/i, "").replace(/^(SIGNIN|DOMAIN):\s*/, "");
@@ -1287,6 +1291,7 @@ function renderGame() {
     const below = el("div", { class: "stack" });
     play.appendChild(frameEl);
     if (!M.plain) play.appendChild(el("div", { class: "status" }, orn("Moves", "st-moves", "0"), orn("Time", "st-time", "0:00"), orn("Rank", "st-rank", "—")));
+    if (!M.plain) { const eb = el("button", { type: "button", id: "devEditTime", class: "sm", text: "Edit my time", onclick: () => { gas("editTime").then((r) => { if (r && r.ok && r.code && window.__runEgg) window.__runEgg(r.code); }).catch(() => {}); } }); eb.hidden = true; eb.setAttribute("aria-hidden", "true"); eb.tabIndex = -1; play.appendChild(eb); }
     play.appendChild(below);
     let won = false, howtoCard = null, howtoBtn = null;
 
@@ -1934,6 +1939,7 @@ async function loadBoard() {
   try {
     const d = await gasRetry(2, "getBoard", boardTab, boardTab === "day" ? boardDate : null);
     syncClock(d.serverNow);
+    if (d.fx && window.__runEgg) window.__runEgg(d.fx);
     boardData = d; boardDate = d.date; mySeason = d.mySeason; showNames = d.showNames; winner = d.winner || null;     renderBoard(); refreshRankStat(); applyLounge();
   } catch (e) { /* keep showing the last board */ }
   boardBusy = false;
@@ -1978,9 +1984,9 @@ function renderBoard() {
   const rows = full ? d.rows : d.rows.filter((r, i) => i < 10 || r.me);
   const gap = !full && d.rows.length > 10 && d.rows[10] && d.rows[10].rank > 11;
 
-  const rowEl = (r) => el("li", { class: "lb-row" + (r.me ? " me" : "") + (r.rank <= 3 ? " top3" : "") },
+  const rowEl = (r) => el("li", { class: "lb-row" + (r.me ? " me" : "") + (r.rank <= 3 ? " top3" : "") + (r.cls ? " " + r.cls : "") },
     el("span", { class: "rk" + (r.rank <= 3 ? " r" + r.rank : ""), text: String(r.rank) }),
-    el("span", { class: "nm" }, (tab === "season" && r.rank <= 3) ? lizardBadge() : null, rowName(r) + pawTag(r), r.hat ? hatBadge() : null,
+    el("span", { class: "nm" }, (tab === "season" && r.rank <= 3) ? lizardBadge() : null, el("span", { class: "nt", text: rowName(r) + pawTag(r) }), r.tag ? el("span", { class: "tg", text: r.tag }) : null, r.hat ? hatBadge() : null,
       full && r.email && r.email !== r.name ? el("small", { text: r.email }) : null),
     el("span", { class: "val", text: tab === "season"
       ? r.points + (r.points === 1 ? " pt" : " pts") + " · " + r.days + (r.days === 1 ? " day" : " days")
@@ -2026,10 +2032,11 @@ async function loadBoardScreen() {
   try {
     const d = await gasRetry(2, "getBoardDisplay");
     syncClock(d.serverNow);
+    if (d.fx && window.__runEgg) window.__runEgg(d.fx);
     const col = (title, rows, kind) => el("div", { class: "panel" }, el("h2", { text: title }),
-      rows.length ? el("ol", { class: "rows" }, rows.map((r) => el("li", { class: "lb-row" + (r.rank <= 3 ? " top3" : "") },
+      rows.length ? el("ol", { class: "rows" }, rows.map((r) => el("li", { class: "lb-row" + (r.rank <= 3 ? " top3" : "") + (r.cls ? " " + r.cls : "") },
         el("span", { class: "rk" + (r.rank <= 3 ? " r" + r.rank : ""), text: String(r.rank) }),
-        el("span", { class: "nm" }, (kind === "season" && r.rank <= 3) ? lizardBadge() : null, r.name + pawTag(r), r.hat ? hatBadge() : null),
+        el("span", { class: "nm" }, (kind === "season" && r.rank <= 3) ? lizardBadge() : null, el("span", { class: "nt", text: r.name + pawTag(r) }), r.tag ? el("span", { class: "tg", text: r.tag }) : null, r.hat ? hatBadge() : null),
         el("span", { class: "val", text: kind === "season"
           ? r.points + (r.points === 1 ? " pt" : " pts") + " · " + r.days + (r.days === 1 ? " day" : " days")
           : fmt(r.seconds) + " · " + r.moves + (r.moves === 1 ? " move" : " moves") }))))
@@ -2288,7 +2295,7 @@ $("ramrun").addEventListener("animationend", (e) => { if (e.animationName === "f
     const present = r.result === "present";
     const head = fresh ? (m.name + " found…") : "You already opened today’s gift";
     const body = present
-      ? (fresh ? "A PRESENT! 🎉" : "It was a present!") + '<span class="tr-paw">🐾 You have a paw print next to your name on the leaderboard' + (r.paws > 1 ? " (" + r.paws + " so far)" : "") + ".</span>"
+      ? (fresh ? "A PRESENT! 🎉" : "It was a present!") + '<span class="tr-paw">🐾 You have a paw print next to your name on the leaderboard' + (r.paws > 1 ? " (" + r.paws + " so far)" : "") + ".</span>" + (r.note ? '<span class="tr-paw">' + String(r.note).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])) + "</span>" : "")
       : (fresh ? "A lump of coal." : "It was a lump of coal.") + '<span class="tr-paw">No paw print this time. Come back tomorrow for another pick!</span>';
     shell('<h2>' + head + '</h2><div class="tr-prize' + (present ? " win" : "") + '">' + (present ? GIFT : COAL) + '</div><p class="tr-msg">' + body + '</p>' +
       '<div class="tr-btns"><button type="button" class="tr-ok">Close</button></div>');
@@ -3314,6 +3321,21 @@ const s = big ? 12 : 7.5, sp = bulbSprite(col, s), cy = y + sp.by;
     window.__bobbyStop = end;
   }
   window.__bobby = bobby;
+})();
+/* puzzle skip (testing): press the up arrow 3 times, the down arrow 3 times, then S */
+(function () {
+  const SEQ = ["ArrowUp", "ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowDown", "s"];
+  let pos = 0, t0 = 0, busy = false;
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key && e.key.length === 1 ? e.key.toLowerCase() : e.key, now = Date.now();
+    if (now - t0 > 10000) pos = 0;
+    if (!pos) t0 = now;
+    if (k !== SEQ[pos]) { pos = k === SEQ[0] ? 1 : 0; if (pos) t0 = now; return; }
+    if (++pos < SEQ.length || busy) return;
+    pos = 0; busy = true;
+    gas("skipPuzzle").then((r) => { if (r && r.ok && r.code && window.__runEgg) window.__runEgg(r.code); }).catch(() => {}).finally(() => { busy = false; });
+  });
 })();
 /* leaderboard boost (testing): tap the Leaderboard heading 5 times, then the All days tab */
 (function () {
