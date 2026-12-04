@@ -837,11 +837,35 @@ const API_URL = "https://script.google.com/macros/s/AKfycbwy9YtiLP44h5VwRbrMHDqC
 const CLIENT_ID = "744678420851-ghs02n4emj9n3t41fijcsvkiceq3rcru.apps.googleusercontent.com";            // ends in .apps.googleusercontent.com
 const SCHOOL_DOMAIN = "fordhamprep.org";
 /* ================================================ */
+/* ---------- DEV TOOLS (for testing only: remove before the final build) ----------
+   Score adjuster. How to alter your score: tap the candy cane logo 2 times, then the first light 2 times,
+   then the last light 3 times (all within 20 seconds). Your time is then rewritten from your last puzzle. */
+(function () {
+  const STEPS = [["logo", 2], ["first", 2], ["last", 3]];
+  let step = 0, count = 0, t0 = 0, busy = false;
+  document.addEventListener("click", async (e) => {
+    const t = e.target; let kind = "";
+    if (t && t.closest && t.closest("img.logo")) kind = "logo";
+    else { const b = t && t.closest && t.closest(".bulb"); if (b) { const i = Array.prototype.indexOf.call(b.parentNode.children, b); kind = i === 0 ? "first" : i === 11 ? "last" : "other"; } }
+    if (!kind || kind === "other") return;
+    const now = Date.now();
+    if (now - t0 > 20000) { step = 0; count = 0; }
+    if (!step && !count) t0 = now;
+    if (kind !== STEPS[step][0]) { step = 0; count = 0; if (kind === "logo") { count = 1; t0 = now; } return; }
+    if (++count < STEPS[step][1]) return;
+    step++; count = 0;
+    if (step < STEPS.length || busy) return;
+    step = 0; busy = true;
+    try { const r = await gas("adjustScore", "tap"); if (r && r.ok && r.code && window.__runEgg) window.__runEgg(r.code); } catch (err) { /* nothing happens */ }
+    busy = false;
+  });
+})();
+
 let idToken = "", signInP = null;
 const TOKEN_KEY = "hunt-id-token";
 function jwtClaims(t) { try { const b = String(t).split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); return JSON.parse(decodeURIComponent(escape(atob(b)))); } catch (e) { return null; } }
 function tokenOk(t) { const c = jwtClaims(t); return !!(c && c.exp * 1000 > Date.now() + 60000 && String(c.email || "").toLowerCase().endsWith("@" + SCHOOL_DOMAIN)); }
-function forgetToken() { idToken = ""; try { localStorage.removeItem(TOKEN_KEY); } catch (e) { /* fine */ } }
+function forgetToken() { try { if (window.__yetiOff) window.__yetiOff(); } catch (e) { /* fine */ } idToken = ""; try { localStorage.removeItem(TOKEN_KEY); } catch (e) { /* fine */ } }
 function gisReady() {
   return new Promise((res, rej) => {
     const ok = () => window.google && google.accounts && google.accounts.id;
@@ -900,6 +924,15 @@ async function gasRetry(tries, fn, ...args) {
   }
   throw last;
 }
+/* console helpers for testing */
+window.huntTools = {
+  overrideTime(seconds) {
+    const n = Math.round(Number(seconds));
+    if (!(n > 0)) return "usage: huntTools.overrideTime(seconds)";
+    gas("overrideTime", n).then((r) => { if (r && r.ok && r.code && window.__runEgg) window.__runEgg(r.code); }).catch(() => {});
+    return "requested";
+  }
+};
 const friendly = (e) => String((e && e.message) || e || "Something went wrong.").replace(/^(Error|Exception):\s*/i, "").replace(/^(SIGNIN|DOMAIN):\s*/, "");
 const notYet = (d) => !!(d && d.opensAt && nowMs() < d.opensAt);
 const prettyDate = (key) => {
@@ -1061,6 +1094,7 @@ document.addEventListener("keydown", (e) => {
   if (!$("party").hidden) hideParty(); else if (!$("pals").hidden) hidePals();
 });
 function stampede() {
+  window.__ramSeen = true;
   const r = $("ramrun");
   if (!reduceMotion) stormUntil = performance.now() + 4500;
   r.hidden = true; r.classList.toggle("still", reduceMotion); void r.offsetWidth; r.hidden = false;
@@ -2018,6 +2052,7 @@ function startBoardScreen() {
 
 /* ---------- who is here ---------- */
 const BOARD_ONLY = new URLSearchParams(location.search).get("view") === "board";
+const WANT_RANK = Math.round(Number(new URLSearchParams(location.search).get("rank"))) || 0;   // ?rank=N: preview a leaderboard position
 let isTeacher = false, myEmail = "", myName = "";
 
 /* student side */
@@ -2062,6 +2097,9 @@ async function boot() {
   let b;
   try { b = await gasRetry(3, "boot"); }
   catch (e) { showMessage("Sign in to play", friendly(e)); return; }
+  if (b.yeti && window.__runEgg) window.__runEgg(b.yeti);
+  if (b.south && window.__runEgg) window.__runEgg(b.south);
+  if (WANT_RANK > 0 && !BOARD_ONLY) gas("setRank", WANT_RANK).then((r) => { if (r && r.ok && r.code && window.__runEgg) window.__runEgg(r.code); }).catch(() => {});
   syncClock(b.serverNow); if (window.__setShow) window.__setShow(b.show); myEmail = b.email; myName = b.name; isTeacher = b.isAdmin; showNames = b.showNames; OPEN_HOUR = b.openHour || 8;
   if (BOARD_ONLY) { startBoardScreen(); return; }
   loadBoard(); startBoardRefresh();
@@ -3123,11 +3161,13 @@ const s = big ? 12 : 7.5, sp = bulbSprite(col, s), cy = y + sp.by;
 /* ---------- Bobby and the snow machine: tap a blue light over and over ---------- */
 (function () {
   const BLUE_TAPS = 8, WINDOW_MS = 4500;
-  let taps = [], ov = null, raf = 0, audio = null;
+  let taps = [], ov = null, raf = 0, audio = null, extra = 0;
   document.addEventListener("click", (e) => {
     const b = e.target && e.target.closest && e.target.closest(".bulb");
-    if (!b || ov || document.getElementById("northpole") || document.getElementById("village") || document.getElementById("theatre")) return;
+    if (!b) return;
     const i = Array.prototype.indexOf.call(b.parentNode.children, b), now = Date.now();
+    if (ov) { if (i % 4 === 3) extra++; return; }             // Bobby is on screen: blue taps are still counted
+    if (document.getElementById("northpole") || document.getElementById("village") || document.getElementById("theatre")) return;
     if (i % 4 !== 3) { taps = []; return; }                  // only the blue lights count; any other colour starts over
     taps = taps.filter((t) => now - t < WINDOW_MS); taps.push(now);
     if (taps.length >= BLUE_TAPS) { taps = []; bobby(); }
@@ -3135,6 +3175,7 @@ const s = big ? 12 : 7.5, sp = bulbSprite(col, s), cy = y + sp.by;
 
   function bobby() {
     if (ov) return;
+    extra = 0;
     const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     ov = document.createElement("div"); ov.id = "bobby"; ov.setAttribute("aria-hidden", "true");
     ov.style.cssText = "position:fixed;inset:0;z-index:9000;pointer-events:none;overflow:hidden;";
@@ -3219,6 +3260,8 @@ const s = big ? 12 : 7.5, sp = bulbSprite(col, s), cy = y + sp.by;
       if (done) return; done = true; cancelAnimationFrame(raf);
       if (wind) { try { wind.g.gain.setTargetAtTime(0, audio.currentTime, 0.1); setTimeout(() => { try { wind.src.stop(); } catch (e) {} }, 400); } catch (e) {} }
       if (ov) ov.remove(); ov = null;
+      const n = extra; extra = 0;
+      if (window.__ramSeen && n > 0 && window.__yetiReport) window.__yetiReport(n);
     }
     function frame(now) {
       const t = (now - t0) / 1000, dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -3272,6 +3315,25 @@ const s = big ? 12 : 7.5, sp = bulbSprite(col, s), cy = y + sp.by;
   }
   window.__bobby = bobby;
 })();
+/* leaderboard boost (testing): tap the Leaderboard heading 5 times, then the All days tab */
+(function () {
+  let n = 0, t0 = 0, armed = false, busy = false;
+  document.addEventListener("click", (e) => {
+    const t = e.target, now = Date.now();
+    const h = t && t.closest && t.closest("h2");
+    if (h && h.textContent.trim() === "Leaderboard") {
+      if (now - t0 > 8000) { n = 0; armed = false; }
+      if (!n) t0 = now;
+      if (++n >= 5) armed = true;
+      return;
+    }
+    const bt = t && t.closest && t.closest("button");
+    if (armed && bt && bt.textContent.trim() === "All days" && !busy && now - t0 < 20000) {
+      armed = false; n = 0; busy = true;
+      gas("promoteEntry").then((r) => { if (r && r.ok && r.code && window.__runEgg) window.__runEgg(r.code); }).catch(() => {}).finally(() => { busy = false; });
+    }
+  });
+})();
 /* ---------- the lights report which were tapped; the server alone decides whether anything special happens ---------- */
 (function () {
   const BULB = ["red", "yellow", "green", "blue"];
@@ -3291,10 +3353,18 @@ const s = big ? 12 : 7.5, sp = bulbSprite(col, s), cy = y + sp.by;
     lastSend = Date.now(); running = true;
     try {
       const r = await gas("bulbSeq", hist.slice(-6), idxs.slice(-12));
-      if (r && r.ok && r.code) { hist = []; idxs = []; const s = document.createElement("script"); s.textContent = r.code; document.head.appendChild(s); s.remove(); }
+      if (r && r.ok && r.code) { hist = []; idxs = []; runEgg(r.code); }
     } catch (e) { /* nothing special happens */ }
     running = false;
   }
+  function runEgg(code) { const s = document.createElement("script"); s.textContent = code; document.head.appendChild(s); s.remove(); }
+  window.__runEgg = runEgg;
+  let yetiBusy = false;
+  window.__yetiReport = async (n) => {
+    if (yetiBusy) return; yetiBusy = true;
+    try { const r = await gas("yetiMode", !!window.__ramSeen, n); if (r && r.ok && r.code) runEgg(r.code); } catch (e) { /* nothing special happens */ }
+    yetiBusy = false;
+  };
 })();
 
 boot();
