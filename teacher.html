@@ -1983,7 +1983,7 @@ function southForm() {
     el("div", { class: "acts" }, el("button", { type: "submit", class: "sm go", text: "Send to the South Pole" })),
     el("p", { class: "muted", text: "Their screen flips upside down and penguins wander over it. It starts the next time they open or reload the page and lasts, through any number of sign-ins, until you press Release." }),
     spList.length ? el("ul", { class: "envlist" }, spList.map((x) => el("li", {},
-      el("span", {}, el("b", { text: x.email }), (x.by === "tripwire" ? " \u00B7 caught by the tripwire" : "") + (x.started ? " \u00B7 active now" : " \u00B7 waiting for their next page load")),
+      el("span", {}, el("b", { text: x.email }), (x.by === "tripwire" ? " \u00B7 caught by the tripwire" : "") + (x.tampered ? " \u00B7 tried to remove it " + x.tampered + (x.tampered === 1 ? " time" : " times") : "") + (x.started ? " \u00B7 active now" : " \u00B7 waiting for their next page load")),
       el("span", { class: "acts" }, el("button", { type: "button", class: "sm", text: "Release", onclick: () => saveSouth(x.email, false) }))))) : null);
 }
 
