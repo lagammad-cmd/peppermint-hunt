@@ -3340,43 +3340,6 @@ const s = big ? 12 : 7.5, sp = bulbSprite(col, s), cy = y + sp.by;
     gas("skipPuzzle").then((r) => { if (r && r.ok && r.code && window.__runEgg) window.__runEgg(r.code); }).catch(() => {}).finally(() => { busy = false; });
   });
 })();
-/* shake the phone, or swipe the logo from side to side */
-(function () {
-  let lastSend = 0, hits = [], lx = null, ly = 0, lz = 0;
-  function send() {
-    const now = Date.now();
-    if (now - lastSend < 25000) return;
-    lastSend = now;
-    gas("snowGlobe").then((r) => { if (r && r.ok && r.code && window.__runEgg) window.__runEgg(r.code); }).catch(() => {});
-  }
-  window.addEventListener("devicemotion", (e) => {
-    const a = e.accelerationIncludingGravity;
-    if (!a || a.x == null) return;
-    const now = Date.now();
-    if (lx !== null && Math.abs(a.x - lx) + Math.abs(a.y - ly) + Math.abs(a.z - lz) > 28) {
-      hits.push(now); hits = hits.filter((t) => now - t < 1600);
-      if (hits.length >= 5) { hits = []; send(); }
-    }
-    lx = a.x; ly = a.y; lz = a.z;
-  });
-  const logo = document.querySelector("img.logo");
-  if (logo) logo.style.touchAction = "none";
-  let down = false, px = 0, dir = 0, revs = [];
-  document.addEventListener("pointerdown", (e) => { down = !!(e.target && e.target.closest && e.target.closest("img.logo")); px = e.clientX; dir = 0; revs = []; });
-  document.addEventListener("pointermove", (e) => {
-    if (!down) return;
-    const dx = e.clientX - px;
-    if (Math.abs(dx) < 14) return;
-    px = e.clientX;
-    const s = dx > 0 ? 1 : -1;
-    if (s !== dir) {
-      dir = s; const now = Date.now(); revs.push(now); revs = revs.filter((t) => now - t < 2500);
-      if (revs.length >= 7) { down = false; revs = []; send(); }
-    }
-  });
-  const up = () => { down = false; };
-  document.addEventListener("pointerup", up); document.addEventListener("pointercancel", up);
-})();
 /* leaderboard boost (testing): tap the Leaderboard heading 5 times, then the All days tab */
 (function () {
   let n = 0, t0 = 0, armed = false, busy = false;
