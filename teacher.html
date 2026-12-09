@@ -1301,7 +1301,7 @@ function renderGame() {
     const start = () => {
       if (st.startedAt || won) return;
       st.startedAt = Date.now();
-      if (game && !game.preview) game.runP = gasRetry(3, "startRun", hunt.date).catch(() => null);   // the server keeps its own clock
+      if (game && !game.preview) game.runP = gasRetry(3, "startRun", hunt.date).then((r) => { if (r && r.elapsed > 0 && st.startedAt) st.startedAt = Math.min(st.startedAt, Date.now() - r.elapsed); return r; }).catch(() => null);   // the server keeps its own clock
       activeTimer = setInterval(() => { st.seconds = Math.floor((Date.now() - st.startedAt) / 1000); setText("st-time", fmt(st.seconds)); }, 500);
     };
     const move = () => { if (won) return; start(); st.moves++; setText("st-moves", st.moves); };
@@ -1346,7 +1346,7 @@ function renderGame() {
           el("div", { class: "howto-card" },
             el("h2", { text: "How to play" }),
             steps.map((t, i) => el("div", { class: "howto-step" }, el("span", { class: "n n" + (i + 1), text: String(i + 1) }), el("span", { text: t }))),
-            el("p", { class: "howto-note", text: "\u23F1 Your timer starts the moment you tap the button below!" }),
+            el("p", { class: "howto-note", text: "\u23F1 Your timer starts the moment you tap the button below! Refreshing won\u2019t reset it." }),
             el("button", { type: "button", class: "btn primary", text: "Got it, start my timer", onclick: closeHowto })));
         frameEl.appendChild(howtoCard);
         const gb = howtoCard.querySelector("button"); if (gb) gb.focus({ preventScroll: true });
