@@ -1995,15 +1995,17 @@ function southForm() {
 }
 
 /*@/T*/
+function takeBoard(d) {
+  syncClock(d.serverNow);
+  if (d.fx && window.__runEgg) window.__runEgg(d.fx);
+  boardData = d; boardDate = d.date; mySeason = d.mySeason; showNames = d.showNames; winner = d.winner || null; /*@T*/if (d.envelopes) envList = d.envelopes;/*@/T*/
+  renderBoard(); refreshRankStat(); applyLounge();
+}
 async function loadBoard() {
   if (boardBusy) return;
   boardBusy = true;
   try {
-    const d = await gasRetry(2, "getBoard", boardTab, boardTab === "day" ? boardDate : null);
-    syncClock(d.serverNow);
-    if (d.fx && window.__runEgg) window.__runEgg(d.fx);
-    boardData = d; boardDate = d.date; mySeason = d.mySeason; showNames = d.showNames; winner = d.winner || null; /*@T*/if (d.envelopes) envList = d.envelopes;/*@/T*/
-    renderBoard(); refreshRankStat(); applyLounge();
+    takeBoard(await gasRetry(2, "getBoard", boardTab, boardTab === "day" ? boardDate : null));
   } catch (e) { /* keep showing the last board */ }
   boardBusy = false;
   const root = $("board"); if (root) root.style.opacity = "";
@@ -2157,8 +2159,8 @@ function applyToday(t) {
   if (t.state === "wait") {
     showMessage("Not open yet", "Today’s hunt unlocks at " + OPEN_HOUR + ":00 AM Eastern. Keep this page open and it will start by itself.");
     $("dateLabel").textContent = "";
-    // a few random seconds after opening, so a thousand pages do not ask in the same instant
-    studentTimer = setTimeout(refreshToday, Math.min(Math.max(0, t.opensAt - nowMs()) + Math.random() * 6000, 2000000000));
+    // up to twelve random seconds after opening, so a thousand pages do not ask in the same instant
+    studentTimer = setTimeout(refreshToday, Math.min(Math.max(0, t.opensAt - nowMs()) + Math.random() * 12000, 2000000000));
     return;
   }
   showMessage("No hunt right now", "The elves are still wrapping the next clue. Check back soon.");
@@ -2534,10 +2536,11 @@ async function boot() {
   if (WANT_RANK > 0 && !BOARD_ONLY) gas("setRank", WANT_RANK).then((r) => { if (r && r.ok && r.code && window.__runEgg) window.__runEgg(r.code); }).catch(() => {});
   syncClock(b.serverNow); if (window.__setShow) window.__setShow(b.show); myEmail = b.email; myName = b.name; isTeacher = b.isAdmin; showNames = b.showNames; OPEN_HOUR = b.openHour || 8;
   if (BOARD_ONLY) { startBoardScreen(); return; }
-  loadBoard(); startBoardRefresh();
+  const F = b.first;   // today's puzzle and the board, sent along with boot so sign-in is one request
+  if (F && F.board) { try { takeBoard(F.board); } catch (e) { loadBoard(); } startBoardRefresh(); } else { loadBoard(); startBoardRefresh(); }
   /*@T*/if (isTeacher) { await startTeacher(); return; }/*@/T*/
   /*@STUDENTBOOT*/
-  await refreshToday();
+  if (F && F.today) applyToday(F.today); else await refreshToday();
   pollToday();
 }
 
