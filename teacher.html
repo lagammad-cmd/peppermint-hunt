@@ -1388,7 +1388,7 @@ function southFrost(src, lvl) {
   });
 }
 /** The Christmas countdown shown while the start request fetches the puzzle. Calls done() once 3-2-1 has finished AND the puzzle data has arrived. */
-function countdownThen(done) {
+function countdownThen(done, fake) {
   document.querySelectorAll(".cd").forEach((e) => e.remove());
   const ov = el("div", { class: "cd", role: "status", "aria-live": "polite" });
   if (!reduceMotion) for (let i = 0; i < 16; i++) { const f = el("span", { class: "snow", text: i % 3 ? "\u2744" : "\u2745" }); f.style.left = Math.round(Math.random() * 96) + "%"; f.style.fontSize = (12 + Math.random() * 18) + "px"; f.style.animationDuration = (5 + Math.random() * 5) + "s"; f.style.animationDelay = (-Math.random() * 8) + "s"; ov.appendChild(f); }
@@ -1407,7 +1407,7 @@ function countdownThen(done) {
     if (n > 0) { num.textContent = String(n); num.style.animation = "none"; void num.offsetWidth; num.style.animation = ""; }
     else { clearInterval(iv); ticked = true; num.textContent = "\uD83C\uDF81"; finish(); }
   }, 1000);
-  getPlay().then((p) => { play = p; finish(); });
+  (fake ? Promise.resolve({}) : getPlay()).then((p) => { play = p; finish(); });
 }
 function flushPlay_(g, v) { const w = g.waiters || []; g.waiters = []; g.runFailed = !v; w.forEach((f) => f(v)); }
 function startPlay(g, hunt, st) {
@@ -1474,6 +1474,11 @@ function renderGame() {
       if (game && !game.preview && hunt.gated) {   // the puzzle data comes with the start request: show the countdown while it loads, then the timer starts
         counting = true; game.startPlay = () => startPlay(game, hunt, st); game.startPlay();
         countdownThen(() => { counting = false; if (game && game.token === token) begin(); });
+        return;
+      }
+      if (game && game.preview && ["match", "riddle", "pattern"].indexOf(mode) >= 0) {   // teacher preview: the same countdown, for show (nothing is fetched)
+        counting = true;
+        countdownThen(() => { counting = false; if (game && game.token === token) begin(); }, true);
         return;
       }
       begin();
