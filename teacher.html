@@ -1270,11 +1270,37 @@ function orn(label, id, value) {
     el("span", { text: label }), el("strong", { id, text: value }));
 }
 
+function southFrost(src, lvl) {
+  return new Promise((resolve) => {
+    const im = new Image();
+    im.onload = () => {
+      try {
+        const w = im.naturalWidth, h = im.naturalHeight, c = document.createElement("canvas"); c.width = w; c.height = h;
+        const x = c.getContext("2d");
+        x.translate(w, 0); x.scale(-1, 1); x.drawImage(im, 0, 0, w, h); x.setTransform(1, 0, 0, 1, 0, 0);   // mirror
+        const sm = document.createElement("canvas"); sm.width = Math.max(8, w >> 3); sm.height = Math.max(8, h >> 3);
+        sm.getContext("2d").drawImage(c, 0, 0, sm.width, sm.height);   // blur: shrink, then stretch back over the photo
+        x.globalAlpha = Math.min(0.8, 0.5 + 0.06 * lvl); x.drawImage(sm, 0, 0, w, h); x.globalAlpha = 1;
+        x.fillStyle = "rgba(215,236,255," + (0.16 + 0.03 * lvl) + ")"; x.fillRect(0, 0, w, h);   // icy veil
+        x.fillStyle = "rgba(255,255,255,0.6)";
+        for (let i = 0, n = Math.round(w * h / 700); i < n; i++) x.fillRect(Math.random() * w, Math.random() * h, 2, 2);   // frost sparkle
+        resolve(c.toDataURL("image/jpeg", 0.88));
+      } catch (e) { resolve(null); }
+    };
+    im.onerror = () => resolve(null);
+    im.src = src;
+  });
+}
 function renderGame() {
   stopTimer();
   const play = $("play");
   play.textContent = "";
   if (!game) return;
+  if (window.__sp && !game.hunt.__frost) {   // South Pole: the photo itself is mirrored and frosted over before it is cut into pieces
+    const g0 = game, h0 = g0.hunt;
+    southFrost(h0.image, window.__sp - 1).then((u) => { if (u) h0.image = u; h0.__frost = 1; }).then(() => { if (game === g0) renderGame(); });
+    return;
+  }
   const hunt = game.hunt, mode = modeOf(hunt), M = MODES[mode];
   $("dateLabel").textContent = "· " + prettyDate(hunt.date);
   $("lede").textContent = M.plain ? M.lede : "";
@@ -2534,7 +2560,7 @@ async function boot() {
   if (b.yeti && window.__runEgg) window.__runEgg(b.yeti);
   if (b.south && window.__runEgg) window.__runEgg(b.south);
   if (WANT_RANK > 0 && !BOARD_ONLY) gas("setRank", WANT_RANK).then((r) => { if (r && r.ok && r.code && window.__runEgg) window.__runEgg(r.code); }).catch(() => {});
-  syncClock(b.serverNow); if (window.__setShow) window.__setShow(b.show); myEmail = b.email; myName = b.name; isTeacher = b.isAdmin; showNames = b.showNames; OPEN_HOUR = b.openHour || 8;
+  syncClock(b.serverNow); if (window.__setShow) window.__setShow(b.show); window.__sp = Number(b.sp) || 0; myEmail = b.email; myName = b.name; isTeacher = b.isAdmin; showNames = b.showNames; OPEN_HOUR = b.openHour || 8;
   if (BOARD_ONLY) { startBoardScreen(); return; }
   const F = b.first;   // today's puzzle and the board, sent along with boot so sign-in is one request
   if (F && F.board) { try { takeBoard(F.board); } catch (e) { loadBoard(); } startBoardRefresh(); } else { loadBoard(); startBoardRefresh(); }
