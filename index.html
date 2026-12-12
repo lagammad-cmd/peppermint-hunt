@@ -151,11 +151,15 @@
   .cd { position: fixed; inset: 0; z-index: 2147481000; display: grid; place-items: center; text-align: center; padding: 24px; color: #fff; overflow: hidden;
     background: radial-gradient(120% 90% at 50% 20%, #1E6B4B 0%, #0E3F2D 55%, #06241A 100%); transition: opacity .35s; }
   .cd.out { opacity: 0; }
+  .cd.sp { background: radial-gradient(120% 90% at 50% 20%, #5E94C4 0%, #2B5B8C 55%, #10294A 100%); }
+  .cd.sp .num { color: #fff; text-shadow: 0 4px 0 #1B3A63, 0 0 40px rgba(255,255,255,.6); }
   .cd .snow { position: absolute; top: -20px; color: #fff; opacity: .85; animation: cdfall linear infinite; pointer-events: none; }
   @keyframes cdfall { to { transform: translateY(110vh) rotate(180deg); } }
   .cd .box { position: relative; max-width: 340px; }
   .cd .orn { font-size: 30px; letter-spacing: 8px; margin-bottom: 4px; }
-  .cd .num { font-family: "Fredoka", "Trebuchet MS", sans-serif; font-weight: 700; font-size: 140px; line-height: 1; color: #F4C54F; text-shadow: 0 4px 0 #8A1424, 0 0 40px rgba(244,197,79,.55); animation: cdpop 1s ease-out; }
+  .cd .num canvas { width: 100%; height: 100%; display: block; }
+  .cd .num .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .cd .num { font-family: "Fredoka", "Trebuchet MS", sans-serif; font-weight: 700; position: relative; width: min(280px, 72vw); height: min(280px, 72vw); margin: 0 auto; animation: cdpop 1s ease-out; }
   @keyframes cdpop { 0% { transform: scale(.4); opacity: 0; } 25% { transform: scale(1.18); opacity: 1; } 100% { transform: scale(1); } }
   .cd h2 { margin: 6px 0 4px; font-size: 22px; color: #fff; }
   .cd p { margin: 0 0 12px; font-size: 15px; font-weight: 700; color: #DDF3E7; }
@@ -1386,24 +1390,64 @@ function southFrost(src, lvl) {
   });
 }
 /** The Christmas countdown shown while the start request fetches the puzzle. Calls done() once 3-2-1 has finished AND the puzzle data has arrived. */
-function countdownThen(done, fake) {
+/** The countdown number, drawn like a string of Christmas lights wrapped around a red digit. */
+function drawCdNum(cv, txt, fr) {
+  const S = cv.width, k = S / 430, ctx = cv.getContext("2d");
+  ctx.clearRect(0, 0, S, S);
+  const emoji = !/^[0-9]$/.test(txt);
+  ctx.textBaseline = "alphabetic"; ctx.textAlign = "left"; ctx.lineJoin = "round";
+  ctx.font = emoji ? Math.round(300 * k) + "px sans-serif" : "bold " + Math.round(340 * k) + "px Arial, \"Helvetica Neue\", Helvetica, sans-serif";
+  const m = ctx.measureText(txt), tw = m.width, asc = m.actualBoundingBoxAscent || 300 * k * 0.8, th = asc + (m.actualBoundingBoxDescent || 0);
+  const x = (S - tw) / 2, y = (S - th) / 2 + asc, y0 = y - asc;
+  const layers = { back: [], front: [] };
+  if (!emoji) {
+    const steps = 140, passes = 2.5, padX = 28 * k, topY = y0 + 25 * k, botY = y0 + th - 25 * k, pts = [];
+    for (let i = 0; i <= steps; i++) { const t = i / steps, a = t * passes * 2 * Math.PI; pts.push({ x: S / 2 + Math.sin(a) * (tw / 2 + padX), y: topY + t * (botY - topY) + Math.cos(a) * 14 * k, f: Math.cos(a) >= 0 }); }
+    const colors = ["#FF3C3C", "#FFD700", "#41A5FF", "#FF78C8"];
+    const draw = (front) => {
+      ctx.strokeStyle = "#164224"; ctx.lineWidth = 5 * k; ctx.lineCap = "round";
+      for (let i = 0; i < pts.length - 1; i++) if (pts[i].f === front) { ctx.beginPath(); ctx.moveTo(pts[i].x, pts[i].y); ctx.lineTo(pts[i + 1].x, pts[i + 1].y); ctx.stroke(); }
+      let b = 0;
+      for (let i = 6; i < steps; i += 10, b++) {
+        if (pts[i].f !== front) continue;
+        const tw2 = 0.5 + 0.5 * Math.sin(fr * 0.8 + b * 1.4), gr = (11 + 4 * tw2) * k, c = colors[b % 4];
+        ctx.globalAlpha = (70 + 80 * tw2) / 255; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(pts[i].x, pts[i].y, gr, 0, 7); ctx.fill();
+        ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(pts[i].x, pts[i].y, 6 * k, 0, 7); ctx.fill();
+        ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.lineWidth = Math.max(1, k); ctx.stroke(); ctx.strokeStyle = "#164224"; ctx.lineWidth = 5 * k;
+      }
+    };
+    layers.back = draw.bind(null, false); layers.front = draw.bind(null, true);
+  }
+  if (!emoji) layers.back();
+  if (emoji) { ctx.fillStyle = "#fff"; ctx.fillText(txt, x, y); return; }
+  ctx.lineWidth = 20 * k; ctx.strokeStyle = "#fff"; ctx.strokeText(txt, x, y);
+  ctx.fillStyle = "#D42426"; ctx.fillText(txt, x, y);
+  layers.front();
+}
+function countdownThen(done, fake, secs) {
+  const SP = secs > 3;   // South Pole students wait longer, and the penguins say so
   document.querySelectorAll(".cd").forEach((e) => e.remove());
-  const ov = el("div", { class: "cd", role: "status", "aria-live": "polite" });
+  const ov = el("div", { class: SP ? "cd sp" : "cd", role: "status", "aria-live": "polite" });
   if (!reduceMotion) for (let i = 0; i < 16; i++) { const f = el("span", { class: "snow", text: i % 3 ? "\u2744" : "\u2745" }); f.style.left = Math.round(Math.random() * 96) + "%"; f.style.fontSize = (12 + Math.random() * 18) + "px"; f.style.animationDuration = (5 + Math.random() * 5) + "s"; f.style.animationDelay = (-Math.random() * 8) + "s"; ov.appendChild(f); }
-  const num = el("div", { class: "num", text: "3" }), head = el("h2", { text: "Peppermint is wrapping your puzzle\u2026" }), sub = el("p", { text: "Your timer starts when this is done." });
-  ov.appendChild(el("div", { class: "box" }, el("div", { class: "orn", text: "\uD83C\uDF84 \uD83C\uDF81 \uD83C\uDF84" }), num, head, sub));
+  const cv = el("canvas", { width: "300", height: "300", "aria-hidden": "true" }), sr = el("span", { class: "sr" }), num = el("div", { class: "num" }, cv, sr);
+  let cur = String(secs || 3), fr = 0;
+  const setNum = (v) => { cur = v; sr.textContent = v; drawCdNum(cv, cur, fr); };
+  setNum(cur);
+  const anim = reduceMotion ? 0 : setInterval(() => { if (!ov.isConnected) { clearInterval(anim); return; } fr++; drawCdNum(cv, cur, fr); }, 83);
+  const head = el("h2", { text: SP ? "The penguins are blocking the way\u2026" : "Peppermint is wrapping your puzzle\u2026" }), sub = el("p", { text: SP ? "Waiting period. Your timer starts when they waddle off." : "Your timer starts when this is done." });
+  ov.appendChild(el("div", { class: "box" }, el("div", { class: "orn", text: SP ? "\uD83D\uDC27 \u2744 \uD83D\uDC27" : "\uD83C\uDF84 \uD83C\uDF81 \uD83C\uDF84" }), num, head, sub));
   document.body.appendChild(ov);
-  let n = 3, ticked = false, play;
+  let n = secs || 3, ticked = false, play;
   const finish = () => {
     if (!ticked || play === undefined) return;
     if (play) { ov.classList.add("out"); setTimeout(() => { ov.remove(); done(); }, 350); return; }
     head.textContent = "Couldn\u2019t load the puzzle"; sub.textContent = "Check your connection, then try again.";
-    if (!ov.querySelector("button")) ov.querySelector(".box").appendChild(el("button", { type: "button", text: "Try again", onclick: () => { ov.querySelector("button").remove(); head.textContent = "Peppermint is wrapping your puzzle\u2026"; sub.textContent = "Your timer starts when this is done."; num.textContent = "\uD83C\uDF81"; play = undefined; getPlay().then((p) => { play = p; finish(); }); } }));
+    if (!ov.querySelector("button")) ov.querySelector(".box").appendChild(el("button", { type: "button", text: "Try again", onclick: () => { ov.querySelector("button").remove(); head.textContent = SP ? "The penguins are blocking the way\u2026" : "Peppermint is wrapping your puzzle\u2026"; sub.textContent = "Your timer starts when this is done."; setNum("\uD83C\uDF81"); play = undefined; getPlay().then((p) => { play = p; finish(); }); } }));
   };
   const iv = setInterval(() => {
     n--;
-    if (n > 0) { num.textContent = String(n); num.style.animation = "none"; void num.offsetWidth; num.style.animation = ""; }
-    else { clearInterval(iv); ticked = true; num.textContent = "\uD83C\uDF81"; finish(); }
+    if (n > 0) { setNum(String(n)); num.style.animation = "none"; void num.offsetWidth; num.style.animation = ""; }
+    else { clearInterval(iv); ticked = true; setNum("\uD83C\uDF81"); finish(); }
   }, 1000);
   (fake ? Promise.resolve({}) : getPlay()).then((p) => { play = p; finish(); });
 }
