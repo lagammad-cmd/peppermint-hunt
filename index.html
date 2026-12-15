@@ -736,7 +736,7 @@
   .hl-names li span { display: block; font-weight: 600; font-size: 13px; opacity: 0.75; }
   .hl-retry { appearance: none; cursor: pointer; margin: 4px auto; display: block; font: 900 15px 'Nunito', system-ui, sans-serif; padding: 8px 20px; border-radius: 999px; border: 2px solid #8a1424; background: transparent; color: #8a1424; }
   @media (prefers-reduced-motion: reduce) { .hl-roll { animation: none; } }
-  /* easter egg: Peppermint's Snow Run (a side-scrolling snowboard game) */
+    /* easter egg: Peppermint's Snow Run (a side-scrolling snowboard game) */
   #snowrun { position: fixed; inset: 0; z-index: 9500; background: #7fc4f0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; font-family: 'Nunito', system-ui, sans-serif; animation: srin 0.35s ease-out; }
   @keyframes srin { from { opacity: 0; } to { opacity: 1; } }
   #snowrun .sr-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: linear-gradient(#7fc4f0 50%, #dbeaf7 50%); }
@@ -774,6 +774,17 @@
   #snowrun .sr-card.wide p { margin-bottom: 6px; }
   #snowrun .sr-card.wide .sr-big { font-size: 50px; }
   #snowrun .sr-card.wide .sr-stats { margin: 8px 0 0; }
+  #snowrun .sr-mid { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+  #snowrun .sr-pill[hidden] { display: none; }
+  #snowrun .sr-note { font-weight: 700; font-size: 13px; color: #3a5a52; margin: 0 0 8px; }
+  #snowrun .sr-rank { font-weight: 900; font-size: 15px; color: #8a1424; min-height: 20px; margin-bottom: 2px; }
+  #snowrun .sr-go:disabled { opacity: 0.55; box-shadow: none; cursor: default; }
+  #snowrun .sr-lb { margin: 6px 0 8px; padding: 0; list-style: none; text-align: left; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(6, auto); grid-auto-flow: column; gap: 2px 14px; }
+  #snowrun .sr-lb li { display: flex; justify-content: space-between; gap: 8px; padding: 3px 9px; border-radius: 9px; font-weight: 800; font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #snowrun .sr-lb li span:first-child { overflow: hidden; text-overflow: ellipsis; }
+  #snowrun .sr-lb li.me { background: #FFF1C9; color: #8a1424; }
+  @media (max-width: 520px) { #snowrun .sr-lb { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-flow: row; } }
+  #snowrun .sr-card.wide .sr-stat { font-size: 17px; white-space: nowrap; padding: 6px 2px; }
   @media (prefers-reduced-motion: reduce) { #snowrun { animation: none; } }
   /* sneak peek: sample game animations */
   #peek .pk-demo { position: relative; width: 190px; height: 190px; margin: 0 auto 14px; border-radius: 14px; background: #eaf3f8; border: 3px solid #F4C54F; box-shadow: 0 6px 18px rgba(0,0,0,0.3); overflow: hidden; transform: rotate(-1.5deg); }
@@ -3816,6 +3827,117 @@ const s = big ? 12 : 7.5, sp = bulbSprite(col, s), cy = y + sp.by;
   };
 })();
 
+/* ===== SNOW RUN sim (shared): the page plays it, the server replays it to check a time. Plain arithmetic only, so both get the same answer ===== */
+const SR_LEN = 21000, SR_DT = 1 / 60;
+function srCourse_(key) {
+  const R = mulberry_(key * 7919 + 13), ob = [], gi = [], ga = [], pu = [], rp = [];
+  for (let k = 0; k < 10; k++) ga.push({ s: 1700 + k * ((SR_LEN - 3000) / 9), h: 70 + Math.floor(R() * 4) * 12, st: 0 });
+  for (let k = 0; k < 6; k++) pu.push({ s: 2700 + k * 3050 + Math.floor(R() * 300), h: 24 + Math.floor(R() * 3) * 18, t: k < 4 ? k : Math.floor(R() * 4), got: false });
+  let x = 1100;
+  while (x < SR_LEN - 700) {
+    if (ga.some((g) => Math.abs(g.s - x) < 360) || pu.some((p) => Math.abs(p.s - x) < 330)) { x += 180; continue; }
+    const r = R();
+    if (r < 0.4) { ob.push({ s: x, t: r < 0.14 ? 'snowman' : r < 0.27 ? 'rock' : 'peng', hit: false }); x += 430 + R() * 220; }
+    else if (r < 0.56) {
+      if (ga.some((g) => g.s > x && g.s - x < 700)) { x += 200; continue; }
+      rp.push({ s: x, used: false }); x += 720 + R() * 140;
+    }
+    else {
+      const n = 2 + Math.floor(R() * 3), kind = R();
+      for (let i = 0; i < n; i++) { const u = n > 1 ? i / (n - 1) : 0; gi.push({ s: x + i * 54, h: kind < 0.2 ? 18 : kind < 0.6 ? 18 + 248 * u * (1 - u) : 60, c: Math.floor(R() * 3), got: false }); }
+      x += n * 54 + 330 + R() * 200;
+    }
+  }
+  return { ob: ob, gi: gi, ga: ga, pu: pu, rp: rp };
+}
+function srNew_(key) {
+  return { C: srCourse_(key), s: 0, h: 0, vh: 0, rot: 0, air: false, hold: false, tick: 0, penMs: 0, bonMs: 0, gifts: 0, gates: 0, bumps: 0, wipes: 0, flips: 0, ramps: 0, mul: 1, inv: 0, stumble: 0, buf: 0,
+           boost: 0, magnet: 0, boots: 0, shield: false, dj: false, fin: false, runTicks: 0, endT: 0, gateNo: 0, ev: null };
+}
+function srEv_(st, name, a) { if (st.ev) st.ev.push([name, a]); }
+function srLand_(st) {
+  st.air = false; st.dj = false;
+  const r = ((st.rot % 360) + 540) % 360 - 180;
+  if (Math.abs(r) > 62) {
+    if (st.shield) { st.shield = false; st.inv = 0.8; srEv_(st, 'shieldpop'); }
+    else { st.wipes++; st.penMs += 2000; st.stumble = 0.9; st.mul = 0.3; srEv_(st, 'wipe'); }
+  } else {
+    const fl = Math.floor((Math.abs(st.rot) + 40) / 360);
+    if (fl > 0) { st.flips += fl; st.bonMs += 700 * fl; srEv_(st, 'flip', fl); }
+  }
+  st.rot = 0;
+  if (st.buf > 0) { st.buf = 0; st.vh = 600; st.air = true; srEv_(st, 'jump'); }
+}
+/** One step of 1/60 s. hold = is the finger down (a new press is a jump; holding in the air spins). */
+function srTick_(st, hold) {
+  const dt = SR_DT, C = st.C, press = hold && !st.hold, fin = st.fin;
+  st.hold = hold; st.tick++;
+  st.mul = Math.min(1, st.mul + dt * 1.5);
+  st.stumble = Math.max(0, st.stumble - dt); st.inv = Math.max(0, st.inv - dt); st.buf = Math.max(0, st.buf - dt);
+  st.boost = Math.max(0, st.boost - dt); st.magnet = Math.max(0, st.magnet - dt); st.boots = Math.max(0, st.boots - dt);
+  if (press && !fin) {
+    if (st.h <= 0.5 && st.stumble <= 0) { st.vh = 600; st.air = true; st.rot = 0; st.buf = 0; srEv_(st, 'jump'); }
+    else if (st.air && st.boots > 0 && !st.dj) { st.dj = true; st.vh = 540; srEv_(st, 'djump'); }
+    else st.buf = 0.13;
+  }
+  const base = 330 + 110 * Math.min(1, st.s / SR_LEN);
+  st.s += base * st.mul * (st.boost > 0 ? 1.45 : 1) * (fin ? Math.max(0, 1 - st.endT / 1.3) : 1) * dt;
+  if (st.air || st.h > 0) {
+    st.vh -= 1700 * dt; st.h += st.vh * dt;
+    if (st.hold && !fin && st.stumble <= 0) st.rot += 560 * dt;
+    else if (st.stumble > 0) st.rot += 700 * dt;
+    else { const tg = Math.round(st.rot / 360) * 360; st.rot += (tg - st.rot) * Math.min(1, 6 * dt); }
+    if (st.h <= 0) { st.h = 0; st.vh = 0; srLand_(st); }
+  }
+  if (fin) { st.endT += dt; return; }
+  C.rp.forEach((r) => {
+    if (r.used || st.s < r.s) return;
+    r.used = true;
+    if (st.h <= 0.5 && st.stumble <= 0) { st.vh = 900; st.air = true; st.rot = 0; st.ramps++; srEv_(st, 'ramp'); }
+  });
+  C.ob.forEach((o) => {
+    if (o.t === 'peng') o.s -= 70 * dt;
+    if (o.hit || st.inv > 0) return;
+    const hw = o.t === 'snowman' ? 17 : o.t === 'rock' ? 20 : 16, hh = o.t === 'snowman' ? 66 : o.t === 'rock' ? 24 : 46;
+    if (Math.abs(o.s - st.s) < hw + 24 && st.h + 8 < hh) {
+      o.hit = true;
+      if (st.shield) { st.shield = false; st.inv = 0.8; srEv_(st, 'shieldpop'); }
+      else { st.bumps++; st.penMs += 1000; st.mul = 0.5; st.inv = 1.2; srEv_(st, 'bump'); }
+    }
+  });
+  const mag = st.magnet > 0;
+  C.gi.forEach((g) => {
+    if (g.got) return;
+    if (mag ? Math.abs(g.s - st.s) < 150 : (Math.abs(g.s - st.s) < 34 && Math.abs((g.h + 10) - (st.h + 30)) < 40)) { g.got = true; st.gifts++; st.bonMs += 200; srEv_(st, 'gift'); }
+  });
+  C.pu.forEach((p) => {
+    if (p.got || Math.abs(p.s - st.s) >= 34 || Math.abs((p.h + 10) - (st.h + 30)) >= 44) return;
+    p.got = true;
+    if (p.t === 0) st.boost = 3.5; else if (p.t === 1) st.shield = true; else if (p.t === 2) st.magnet = 7; else { st.boots = 8; st.dj = false; }
+    srEv_(st, 'pu', p.t);
+  });
+  C.ga.forEach((g) => {
+    if (g.st !== 0 || st.s < g.s) return;
+    if (Math.abs(st.h + 28 - g.h) <= 34) { g.st = 1; st.gates++; st.bonMs += 500; srEv_(st, 'gate'); } else g.st = 2;
+    st.gateNo++;
+  });
+  if (st.s >= SR_LEN) { st.fin = true; st.runTicks = st.tick; st.endT = 0; srEv_(st, 'fin'); }
+}
+/** The clock as shown while riding, in milliseconds (the real clock, plus bumps, minus the good stuff). */
+function srShown_(st) { const raw = Math.round((st.fin ? st.runTicks : st.tick) * 50 / 3); return Math.max(Math.floor(raw * 7 / 10), raw + st.penMs - st.bonMs); }
+function srResult_(st) { return { ms: srShown_(st), raw: Math.round(st.runTicks * 50 / 3), gifts: st.gifts, gates: st.gates, bumps: st.bumps, wipes: st.wipes, flips: st.flips, ramps: st.ramps }; }
+/** ev = the ticks at which the finger went down or up, in order. Returns the result, or null if that never reached the finish. */
+function srReplay_(key, ev) {
+  const st = srNew_(key); let i = 0, hold = false;
+  for (let t = 1; t <= 7200; t++) {
+    while (i < ev.length && ev[i] === t) { hold = !hold; i++; }
+    srTick_(st, hold);
+    if (st.fin) return srResult_(st);
+  }
+  return null;
+}
+/* ===== end SNOW RUN sim ===== */
+
 /* ---------- Easter egg: tap all 12 string lights, right to left, and Peppermint's Snow Run opens (a side-scrolling snowboard game; it all happens on the phone, nothing is sent anywhere) ---------- */
 (function () {
   let want = 11, lastT = 0, root = null;
@@ -3849,7 +3971,7 @@ const s = big ? 12 : 7.5, sp = bulbSprite(col, s), cy = y + sp.by;
   };
 
   const TH = Math.atan(0.1896), COS = Math.cos(TH);
-  const LEN = window.__SR_LEN || 21000;
+  const LEN = SR_LEN;
   const ICON = {
     clock: '<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="12" r="8" fill="none" stroke="#F4C54F" stroke-width="2.5"/><path d="M11 7 L11 12 L14 14" stroke="#F4C54F" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M8 2 L14 2" stroke="#F4C54F" stroke-width="2.5" stroke-linecap="round"/></svg>',
     gift: '<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect x="3" y="8" width="16" height="12" rx="1.5" fill="#CC2F40"/><rect x="10" y="8" width="2" height="12" fill="#F4C54F"/><rect x="3" y="12" width="16" height="2.5" fill="#F4C54F"/><path d="M11 8 Q5 2 8 6 M11 8 Q17 2 14 6" stroke="#F4C54F" stroke-width="2" fill="none" stroke-linecap="round"/></svg>',
@@ -3857,25 +3979,14 @@ const s = big ? 12 : 7.5, sp = bulbSprite(col, s), cy = y + sp.by;
   };
   const fmt = (t) => { t = Math.max(0, t); const m = Math.floor(t / 60), s = t - m * 60; return m + ":" + (s < 10 ? "0" : "") + s.toFixed(1); };
 
-  /* ----- the course: the same for everyone on the same day ----- */
-  function course() {
-    const d = new Date(), key = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
-    const R = mulberry_(key * 7919 + 13), ob = [], gi = [], ga = [], deco = [];
-    for (let k = 0; k < 10; k++) ga.push({ s: 1700 + k * ((LEN - 3000) / 9), h: 46 + Math.floor(R() * 4) * 12, st: 0 });
-    let x = 1100;
-    while (x < LEN - 700) {
-      if (ga.some((g) => Math.abs(g.s - x) < 360)) { x += 180; continue; }
-      const r = R();
-      if (r < 0.5) { ob.push({ s: x, t: r < 0.2 ? "snowman" : r < 0.35 ? "rock" : "peng", hit: false }); x += 430 + R() * 220; }
-      else {
-        const n = 2 + Math.floor(R() * 3), arc = R() < 0.55;
-        for (let i = 0; i < n; i++) gi.push({ s: x + i * 54, h: arc ? 18 + Math.sin(i / Math.max(1, n - 1) * Math.PI) * 62 : 18, c: Math.floor(R() * 3), got: false });
-        x += n * 54 + 330 + R() * 200;
-      }
-    }
+
+  /* ----- scenery that does not touch the score (trees): any seed is fine, it only has to look the same each run ----- */
+  function decoFor(key) {
+    const R = mulberry_(key * 31 + 7), deco = [];
     for (let p = 500; p < LEN + 900; p += 300 + R() * 200) deco.push({ s: p, k: 0.8 + R() * 0.45 });
-    return { ob: ob, gi: gi, ga: ga, deco: deco };
+    return deco;
   }
+  const localKey = () => { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
 
   function openGame() {
     if (root) return;
@@ -3883,11 +3994,12 @@ const s = big ? 12 : 7.5, sp = bulbSprite(col, s), cy = y + sp.by;
     root = document.createElement("div"); root.id = "snowrun"; root.setAttribute("role", "dialog"); root.setAttribute("aria-label", "Peppermint’s Snow Run");
     root.innerHTML = '<div class="sr-stage"><canvas></canvas>' +
       '<div class="sr-hud"><div class="sr-row"><div class="sr-pill">' + ICON.clock + '<span class="sr-t">0:00.0</span></div><div class="sr-pill">' + ICON.gift + '<span class="sr-g">0</span></div></div>' +
-      '<div class="sr-pill">' + ICON.cane + '<span class="sr-ga">Gate 1 of 10</span></div>' +
+      '<div class="sr-mid"><div class="sr-pill">' + ICON.cane + '<span class="sr-ga">Gate 1 of 10</span></div><div class="sr-pill sm sr-pup" hidden></div></div>' +
       '<div class="sr-row"><div class="sr-pill sm sr-bestp"></div><button type="button" class="sr-btn sr-snd" aria-label="Sound on or off"></button><button type="button" class="sr-btn sr-pz" aria-label="Pause"><i></i><i></i></button></div></div>' +
       '<div class="sr-hint">Tap to jump<br><span>Hold in the air to tuck and spin</span></div>' +
-      '<div class="sr-card wide sr-start"><div class="sr-eyebrow">You found the secret slope</div><h2>Peppermint’s Snow Run</h2><p>Ride the mountain, grab the presents, and dodge the penguins. Jump through the candy-cane rings!</p><div class="sr-btns"><button type="button" class="sr-go sr-drop">Drop in</button><button type="button" class="sr-alt sr-quit0">Back to the hunt</button></div></div>' +
+      '<div class="sr-card wide sr-start"><div class="sr-eyebrow">You found the secret slope</div><h2>Peppermint’s Snow Run</h2><p>Hit the red kickers for big air, grab the glowing power-ups, and jump through the candy-cane rings. Fastest time wins!</p><div class="sr-note sr-status">Loading today’s slope…</div><div class="sr-btns"><button type="button" class="sr-go sr-drop" disabled>Drop in</button><button type="button" class="sr-alt sr-lb0">Leaderboard</button><button type="button" class="sr-alt sr-quit0">Back</button></div></div>' +
       '<div class="sr-card wide sr-end" hidden></div>' +
+      '<div class="sr-card wide sr-board" hidden></div>' +
       '<div class="sr-card sr-pause" hidden><h2>Paused</h2><button type="button" class="sr-go sr-res">Keep riding</button><button type="button" class="sr-alt sr-quit1">Leave the slope</button></div></div>';
     document.body.appendChild(root);
     const $ = (q) => root.querySelector(q);
@@ -3925,65 +4037,52 @@ const s = big ? 12 : 7.5, sp = bulbSprite(col, s), cy = y + sp.by;
       } catch (e) { /* silence is fine */ }
     };
 
-    /* ----- the run ----- */
-    let C = course(), G, raf = 0, last = 0, hudT = 0, ended = false;
+    /* ----- the run: the ride is played by srTick_ (the same code the server uses to check a time), 60 ticks a second ----- */
+    let KEY = localKey(), DATE = "", ranked = false, BD = null, infoDone = false;
+    let C, G, raf = 0, last = 0, hudT = 0, ended = false;
+    const POWER = [["Candy Boost!", "#ff8a3d", "\uD83C\uDF6C"], ["Shield!", "#5ad1ff", "\uD83D\uDEE1\uFE0F"], ["Present Magnet!", "#d86bff", "\uD83E\uDDF2"], ["Jingle Boots!", "#ffd23f", "\uD83D\uDD14"]];
     function fresh() {
-      C = course();
-      G = { state: "ready", s: 0, h: 0, vh: 0, rot: 0, hold: false, air: false, t: 0, pen: 0, bon: 0, gifts: 0, gates: 0, bumps: 0, wipes: 0, flips: 0, mul: 1, inv: 0, stumble: 0, endT: 0, buf: 0, parts: [], pops: [], gateNo: 0 };
+      G = srNew_(KEY); G.ev = []; C = G.C; C.deco = decoFor(KEY);
+      G.state = "ready"; G.parts = []; G.pops = []; G.pin = false; G.latch = false; G.lh = false; G.acc = 0; G.evIn = [];
       $(".sr-hint").style.opacity = "1"; ended = false;
     }
     fresh();
-    const shown = () => Math.max(G.t * 0.8, G.t + G.pen - G.bon);
+    const shown = () => srShown_(G) / 1000;
     function pop(txt, col) { G.pops.push({ txt: txt, col: col || "#fff", t: 0, s: G.s + 40, y: 70 + G.h }); }
-    function doJump() {
-      if (G.state !== "run") return;
-      if (G.h <= 0.5 && G.stumble <= 0) { G.vh = 600; G.air = true; G.rot = 0; beep(420, 0.12, "triangle", 0.08, 640); G.buf = 0; }
-      else G.buf = 0.13;
+    function onEvent(e) {
+      const n = e[0], a = e[1];
+      if (n === "jump") beep(420, 0.12, "triangle", 0.08, 640);
+      else if (n === "djump") { beep(700, 0.12, "triangle", 0.09, 1100); pop("Double jump!", "#ffd23f"); }
+      else if (n === "ramp") { beep(300, 0.25, "triangle", 0.1, 900); pop("Big air!", "#ff9ec0"); }
+      else if (n === "wipe") { beep(160, 0.3, "sawtooth", 0.1, 60); pop("Wipeout! +2s", "#ffb4b4"); }
+      else if (n === "flip") { beep(660, 0.12, "triangle", 0.09); beep(880, 0.2, "triangle", 0.09, 0, 0.1); pop(a > 1 ? a + " flips! -" + (0.7 * a).toFixed(1) + "s" : "Flip! -0.7s", "#F4C54F"); }
+      else if (n === "bump") { beep(200, 0.25, "square", 0.09, 90); pop("Bump! +1s", "#ffb4b4"); }
+      else if (n === "shieldpop") { beep(500, 0.2, "triangle", 0.1, 200); pop("Shield saved you!", "#9fe4ff"); }
+      else if (n === "gift") beep(880 + (G.gifts % 5) * 90, 0.12, "triangle", 0.08);
+      else if (n === "gate") { beep(700, 0.15, "triangle", 0.09); beep(1050, 0.25, "triangle", 0.09, 0, 0.1); pop("Gate! -0.5s", "#F4C54F"); }
+      else if (n === "pu") { beep(600, 0.1, "triangle", 0.09); beep(900, 0.18, "triangle", 0.09, 0, 0.08); beep(1200, 0.25, "triangle", 0.09, 0, 0.16); pop(POWER[a][0], POWER[a][1]); }
+      else if (n === "fin") { beep(523, 0.3, "triangle", 0.1); beep(659, 0.3, "triangle", 0.1, 0, 0.15); beep(784, 0.6, "triangle", 0.1, 0, 0.3); }
     }
-    function land() {
-      G.air = false;
-      let r = ((G.rot % 360) + 540) % 360 - 180;
-      if (Math.abs(r) > 62) { G.wipes++; G.pen += 2; G.stumble = 0.9; G.mul = 0.3; beep(160, 0.3, "sawtooth", 0.1, 60); pop("Wipeout! +2s", "#ffb4b4"); }
-      else {
-        const fl = Math.floor((Math.abs(G.rot) + 40) / 360);
-        if (fl > 0) { G.flips += fl; G.bon += 0.7 * fl; beep(660, 0.12, "triangle", 0.09); beep(880, 0.2, "triangle", 0.09, 0, 0.1); pop(fl > 1 ? fl + " flips! -" + (0.7 * fl).toFixed(1) + "s" : "Flip! -0.7s", "#F4C54F"); }
-      }
-      G.rot = 0;
-      if (G.buf > 0) { G.buf = 0; G.vh = 600; G.air = true; beep(420, 0.12, "triangle", 0.08, 640); }
+    function tick() {
+      const live = G.state === "run", inp = live ? !!(G.pin || G.latch) : G.lh;
+      G.latch = false;
+      if (live && inp !== G.lh) { G.evIn.push(G.tick + 1); G.lh = inp; }
+      srTick_(G, inp);
+      const ev = G.ev; G.ev = [];
+      ev.forEach(onEvent);
+      if (G.fin && G.state === "run") G.state = "finish";
+      if (G.state === "run") {
+        if (!G.air && G.stumble <= 0 && Math.random() < 0.5) G.parts.push({ x: G.s - 24, y: 4, vx: -60 - Math.random() * 60, vy: -30 - Math.random() * 50, t: 0 });
+        if (G.boost > 0 && Math.random() < 0.7) G.parts.push({ x: G.s - 30, y: -G.h - 22 + Math.random() * 12, vx: -140 - Math.random() * 60, vy: -10 + Math.random() * 20, t: 0, c: "255,150,60" });
+        if (G.tick > 150) $(".sr-hint").style.opacity = "0";
+      } else if (G.state === "finish" && G.endT > 1.5 && !ended) { ended = true; showEnd(); }
     }
     function step(dt) {
-      if (G.state === "run" || G.state === "finish") {
-        const fin = G.state === "finish";
-        if (!fin) G.t += dt;
-        G.mul = Math.min(1, G.mul + dt * 1.5);
-        G.stumble = Math.max(0, G.stumble - dt); G.inv = Math.max(0, G.inv - dt); G.buf = Math.max(0, G.buf - dt);
-        const base = 330 + 110 * Math.min(1, G.s / LEN);
-        let v = base * G.mul * (fin ? Math.max(0, 1 - G.endT / 1.3) : 1);
-        G.s += v * dt;
-        if (G.air || G.h > 0) {
-          G.vh -= 1700 * dt; G.h += G.vh * dt;
-          if (G.hold && !fin && G.stumble <= 0) G.rot += 560 * dt;
-          else if (G.stumble > 0) G.rot += 700 * dt;
-          else { const tg = Math.round(G.rot / 360) * 360; G.rot += (tg - G.rot) * Math.min(1, 6 * dt); }
-          if (G.h <= 0) { G.h = 0; G.vh = 0; land(); }
-        } else if (G.stumble > 0) G.rot = Math.sin(G.stumble * 22) * 14; else G.rot = 0;
-        if (!fin) {
-          C.ob.forEach((o) => {
-            if (o.t === "peng") o.s -= 70 * dt;
-            if (o.hit || G.inv > 0) return;
-            const hw = o.t === "snowman" ? 17 : o.t === "rock" ? 20 : 16, hh = o.t === "snowman" ? 66 : o.t === "rock" ? 24 : 46;
-            if (Math.abs(o.s - G.s) < hw + 24 && G.h + 8 < hh) { o.hit = true; G.bumps++; G.pen += 1; G.mul = 0.5; G.inv = 1.2; beep(200, 0.25, "square", 0.09, 90); pop("Bump! +1s", "#ffb4b4"); }
-          });
-          C.gi.forEach((g) => { if (!g.got && Math.abs(g.s - G.s) < 34 && Math.abs((g.h + 10) - (G.h + 30)) < 40) { g.got = true; G.gifts++; beep(880 + G.gifts % 5 * 90, 0.12, "triangle", 0.08); } });
-          C.ga.forEach((g) => { if (g.st === 0 && G.s >= g.s) { if (Math.abs(G.h + 28 - g.h) <= 34) { g.st = 1; G.gates++; beep(700, 0.15, "triangle", 0.09); beep(1050, 0.25, "triangle", 0.09, 0, 0.1); pop("Gate!", "#F4C54F"); } else g.st = 2; G.gateNo++; } });
-          if (G.s >= LEN) { G.state = "finish"; G.endT = 0; beep(523, 0.3, "triangle", 0.1); beep(659, 0.3, "triangle", 0.1, 0, 0.15); beep(784, 0.6, "triangle", 0.1, 0, 0.3); }
-          if (!G.air && G.stumble <= 0 && Math.random() < 0.9) G.parts.push({ x: G.s - 24, y: 4, vx: -60 - Math.random() * 60, vy: -30 - Math.random() * 50, t: 0 });
-        } else { G.endT += dt; if (G.endT > 1.5 && !ended) { ended = true; showEnd(); } }
-        if (G.t > 2.5) $(".sr-hint").style.opacity = "0";
-      }
+      if (G.state === "run" || G.state === "finish") { G.acc = Math.min(0.25, G.acc + dt); while (G.acc >= SR_DT) { G.acc -= SR_DT; tick(); } }
       G.parts.forEach((p) => { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 220 * dt; }); G.parts = G.parts.filter((p) => p.t < 0.6);
       G.pops.forEach((p) => { p.t += dt; }); G.pops = G.pops.filter((p) => p.t < 1.1);
     }
+
 
     /* ----- drawing ----- */
     const dspr = (Sp, x, y, sc, gy) => { if (!Sp.img.complete || !Sp.img.naturalWidth) return; ctx.drawImage(Sp.img, x + Sp.vb[0] * sc, y + (Sp.vb[1] - (gy || 0)) * sc, Sp.vb[2] * sc, Sp.vb[3] * sc); };
@@ -4025,18 +4124,38 @@ const s = big ? 12 : 7.5, sp = bulbSprite(col, s), cy = y + sp.by;
         ctx.strokeStyle = col; ctx.setLineDash([9, 9]); ctx.beginPath(); ctx.ellipse(x, y, 11, 38, 0, 0, 7); ctx.stroke(); ctx.setLineDash([]);
         if (gt.st === 0) { ctx.fillStyle = "#F4C54F"; ctx.beginPath(); ctx.arc(x, y - 38, 3 + Math.sin(performance.now() / 160) * 1.2, 0, 7); ctx.fill(); }
       });
+      C.rp.forEach((r) => {
+        if (!vis(r.s) && !vis(r.s - 80)) return; const x = r.s - s;
+        ctx.fillStyle = "#b3202f"; ctx.beginPath(); ctx.moveTo(x - 86, 0); ctx.lineTo(x, -34); ctx.lineTo(x, 0); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#fff"; for (let k = 0; k < 4; k++) { const a = x - 86 + k * 22, b = a + 11; ctx.beginPath(); ctx.moveTo(a, 0); ctx.lineTo(a + (34 * 0) , -(a - (x - 86)) * 34 / 86); ctx.lineTo(b, -(b - (x - 86)) * 34 / 86); ctx.lineTo(b, 0); ctx.closePath(); ctx.fill(); }
+        ctx.strokeStyle = "#7e1520"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - 86, 0); ctx.lineTo(x, -34); ctx.lineTo(x, 0); ctx.stroke();
+        if (!r.used) { ctx.fillStyle = "#F4C54F"; ctx.font = "900 15px 'Nunito', system-ui, sans-serif"; ctx.textAlign = "center"; ctx.fillText("KICKER", x - 40, -44); ctx.textAlign = "left"; }
+      });
+      C.pu.forEach((p) => {
+        if (p.got || !vis(p.s)) return; const x = p.s - s, y = -p.h - 10 + Math.sin(performance.now() / 260 + p.s) * 3, c = POWER[p.t][1];
+        ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.beginPath(); ctx.arc(x, y, 23 + Math.sin(performance.now() / 200) * 2, 0, 7); ctx.fill();
+        ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, 17, 0, 7); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.stroke();
+        ctx.font = "20px system-ui, 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#fff"; ctx.fillText(POWER[p.t][2], x, y + 1); ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+      });
       C.gi.forEach((gf) => { if (gf.got || !vis(gf.s)) return; dspr(S.gift[gf.c], gf.s - s, -gf.h - 2 + Math.sin(performance.now() / 300 + gf.s) * 3, 1, 0); });
       C.ob.forEach((o) => { if (!vis(o.s)) return; const x = o.s - s; ctx.globalAlpha = o.hit ? 0.55 : 1; if (o.t === "snowman") dspr(S.snowman, x, 0, 1.15, 0); else if (o.t === "rock") dspr(S.rock, x, 0, 1.1, 0); else dspr(S.peng, x, 2, 0.9, 0); ctx.globalAlpha = 1; });
-      G.parts.forEach((p) => { ctx.fillStyle = "rgba(255,255,255," + (0.9 - p.t) + ")"; ctx.beginPath(); ctx.arc(p.x - s, p.y - 4, 2.2, 0, 7); ctx.fill(); });
+      G.parts.forEach((p) => { ctx.fillStyle = "rgba(" + (p.c || "255,255,255") + "," + (0.9 - p.t) + ")"; ctx.beginPath(); ctx.arc(p.x - s, p.y - 4, 2.2, 0, 7); ctx.fill(); });
       ctx.fillStyle = "rgba(43,79,120,.22)"; ctx.beginPath(); ctx.ellipse(0, 6, 34 - Math.min(14, G.h / 7), 5, 0, 0, 7); ctx.fill();
+      const cy = -G.h - 32, tt = performance.now();
+      if (G.shield) { ctx.strokeStyle = "rgba(90,209,255,.9)"; ctx.fillStyle = "rgba(90,209,255,.18)"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, cy, 42 + Math.sin(tt / 160) * 2, 0, 7); ctx.fill(); ctx.stroke(); }
+      if (G.magnet > 0) { ctx.strokeStyle = "rgba(216,107,255," + (0.25 + 0.2 * Math.sin(tt / 120)) + ")"; ctx.lineWidth = 3; ctx.setLineDash([8, 8]); ctx.beginPath(); ctx.arc(0, cy, 110 + Math.sin(tt / 140) * 4, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
+      if (G.boots > 0 && !G.dj) { ctx.fillStyle = "#ffd23f"; for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.arc(-22 + k * 22, cy + 38 + Math.sin(tt / 150 + k) * 3, 3, 0, 7); ctx.fill(); } }
       if (!(G.inv > 0 && Math.floor(performance.now() / 90) % 2)) {
-        ctx.save(); ctx.translate(0, -G.h - 30 * 1.15); ctx.rotate(G.rot * Math.PI / 180 + (G.state === "ready" ? Math.sin(performance.now() / 400) * 0.03 : 0)); dspr(S.pup, 0, 0, 1.15, 0); ctx.restore();
+        ctx.save(); ctx.translate(0, -G.h - 30 * 1.15); ctx.rotate(G.rot * Math.PI / 180 + (G.state === "ready" ? Math.sin(performance.now() / 400) * 0.03 : 0) + (G.stumble > 0 && !G.air ? Math.sin(G.stumble * 22) * 0.24 : 0)); dspr(S.pup, 0, 0, 1.15, 0); ctx.restore();
       }
       G.pops.forEach((p) => { ctx.globalAlpha = Math.max(0, 1 - p.t / 1.1); ctx.fillStyle = p.col; ctx.strokeStyle = "rgba(8,37,25,.8)"; ctx.lineWidth = 4; ctx.font = "900 20px 'Nunito', system-ui, sans-serif"; ctx.textAlign = "left"; const px = 20, py = -p.y - p.t * 30; ctx.strokeText(p.txt, px, py); ctx.fillText(p.txt, px, py); ctx.globalAlpha = 1; });
       ctx.restore();
     }
     function hud() {
-      $(".sr-t").textContent = fmt(shown()); $(".sr-g").textContent = String(G.gifts); $(".sr-ga").textContent = G.gateNo >= 10 ? "Gates " + G.gates + " of 10" : "Gate " + (G.gateNo + 1) + " of 10";
+      $(".sr-t").textContent = fmt(shown()); $(".sr-g").textContent = String(G.gifts); const pu = [];
+      if (G.boost > 0) pu.push("\uD83C\uDF6C " + G.boost.toFixed(1)); if (G.shield) pu.push("\uD83D\uDEE1\uFE0F"); if (G.magnet > 0) pu.push("\uD83E\uDDF2 " + Math.ceil(G.magnet)); if (G.boots > 0) pu.push("\uD83D\uDD14 " + Math.ceil(G.boots));
+      const pe = $(".sr-pup"); pe.hidden = !pu.length; if (pu.length) pe.textContent = pu.join("  ");
+      $(".sr-ga").textContent = G.gateNo >= 10 ? "Gates " + G.gates + " of 10" : "Gate " + (G.gateNo + 1) + " of 10";
     }
     function frame(now) {
       raf = requestAnimationFrame(frame);
@@ -4046,49 +4165,94 @@ const s = big ? 12 : 7.5, sp = bulbSprite(col, s), cy = y + sp.by;
     }
     raf = requestAnimationFrame((n) => { last = n; frame(n); });
 
+    /* ----- today's slope and the leaderboard ----- */
+    const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const dayBest = () => { try { const o = JSON.parse(localStorage.getItem("snowrun-day") || "null"); return o && o.d === DATE ? o.ms : 0; } catch (e) { return 0; } };
+    const setDayBest = (ms) => { try { localStorage.setItem("snowrun-day", JSON.stringify({ d: DATE, ms: ms })); } catch (e) { /* ok */ } };
+    const msTxt = (ms) => fmt(ms / 1000);
+    const setStatus = () => {
+      const el = $(".sr-status"), b = $(".sr-drop"); if (!el) return;
+      if (!infoDone) { el.textContent = "Loading today’s slope…"; b.disabled = true; return; }
+      b.disabled = false;
+      el.textContent = ranked ? (BD && BD.myRank ? "Today: you’re #" + BD.myRank + " of " + BD.total + " (" + msTxt(BD.myMs) + ")" : "Today’s slope is ready. Post a time to join the leaderboard!") : "Practice mode: you’re offline, so this run won’t be ranked.";
+    };
+    function loadInfo() {
+      return gas("snowInfo").then((r) => { KEY = r.key; DATE = r.date; BD = r.board; ranked = true; infoDone = true; if (G.state === "ready") fresh(); setStatus(); })
+        .catch(() => { if (!infoDone) { infoDone = true; ranked = false; setStatus(); } });
+    }
+    loadInfo(); setTimeout(() => { if (!infoDone) { infoDone = true; ranked = false; setStatus(); } }, 6000);
+    function boardHtml() {
+      if (!BD) return '<p class="sr-note">Couldn’t load the board right now.</p>';
+      const rows = BD.rows.map((r) => '<li class="' + (r.me ? "me" : "") + '"><span>' + r.rank + ". " + esc(r.name) + "</span><span>" + msTxt(r.ms) + "</span></li>").join("");
+      return BD.rows.length ? '<ol class="sr-lb">' + rows + "</ol>" : '<p class="sr-note">No one has posted a time yet today. Be the first!</p>';
+    }
+    let boardBack = null;
+    function openBoard(back) {
+      boardBack = back; const card = $(".sr-board"); back.hidden = true; card.hidden = false;
+      const draw1 = () => { card.innerHTML = '<div class="sr-eyebrow">Today’s fastest riders</div><h2>Leaderboard</h2>' + boardHtml() + '<div class="sr-note">' + (BD ? BD.total + (BD.total === 1 ? " rider" : " riders") + " today. " : "") + 'Times are checked by the server.</div><div class="sr-btns"><button type="button" class="sr-go sr-lbclose">Back</button></div>'; card.querySelector(".sr-lbclose").addEventListener("click", () => { card.hidden = true; back.hidden = false; }); try { card.querySelector(".sr-lbclose").focus({ preventScroll: true }); } catch (e) { /* ok */ } };
+      draw1();
+      if (ranked) gas("snowInfo").then((r) => { BD = r.board; if (!card.hidden) draw1(); }).catch(() => { /* keep what we have */ });
+    }
+
     /* ----- the finish card ----- */
     function showEnd() {
       const total = shown(), prev = best0(); let runs = [];
       try { runs = JSON.parse(localStorage.getItem("snowrun-runs") || "[]"); } catch (e) { runs = []; }
       runs.push(Math.round(total * 10) / 10); runs = runs.slice(-30);
       const isBest = !prev || total < prev - 0.0001;
-      try { localStorage.setItem("snowrun-runs", JSON.stringify(runs)); if (isBest) localStorage.setItem("snowrun-best", String(total)); } catch (e) { /* fine */ }
-      const top = runs.slice().sort((a, b) => a - b).slice(0, 4), mine = Math.round(total * 10) / 10;
+      try { localStorage.setItem("snowrun-runs", JSON.stringify(runs)); if (isBest) localStorage.setItem("snowrun-best", String(total)); } catch (e) { /* ok */ }
+      const top = runs.slice().sort((a, b) => a - b).slice(0, 3), mine = Math.round(total * 10) / 10;
       let mineShown = false;
-      const lis = top.map((t) => { const me = !mineShown && t === mine; if (me) mineShown = true; return '<li class="' + (me ? "me" : "") + '"><span>' + (me ? "This run" : "Your fast run") + "</span><span>" + fmt(t) + "</span></li>"; }).join("") + (mineShown ? "" : '<li class="me"><span>This run</span><span>' + fmt(mine) + "</span></li>");
-      const raw = G.t, adj = G.pen - G.bon;
+      const lis = top.map((t) => { const me = !mineShown && t === mine; if (me) mineShown = true; return '<li class="' + (me ? "me" : "") + '"><span>' + (me ? "This run" : "Best run") + "</span><span>" + fmt(t) + "</span></li>"; }).join("");
+      const raw = G.runTicks / 60, adj = (G.penMs - G.bonMs) / 1000;
       const card = $(".sr-end");
       card.innerHTML = '<div class="sr-two"><div><div class="sr-eyebrow">' + (isBest ? "New best!" : "Run complete") + '</div><h2>Nice carving!</h2><div class="sr-big">' + fmt(total) + '</div><div class="sr-sub">' + fmt(raw) + " on the clock " + (adj >= 0 ? "+ " : "− ") + Math.abs(adj).toFixed(1) + " s</div>" +
-        '<div class="sr-stats"><div class="sr-stat">' + G.gifts + " / " + C.gi.length + "<small>presents</small></div><div class=\"sr-stat\">" + G.gates + " / 10<small>gates</small></div><div class=\"sr-stat\">" + G.bumps + "<small>bumps</small></div></div></div>" +
-        '<div><ul class="sr-runs">' + lis + '</ul><div class="sr-btns"><button type="button" class="sr-go sr-again">Ride again</button><button type="button" class="sr-alt sr-quit2">Back to the hunt</button></div></div></div>';
+        '<div class="sr-stats"><div class="sr-stat">' + G.gifts + " / " + C.gi.length + "<small>presents</small></div><div class=\"sr-stat\">" + G.gates + " / 10<small>gates</small></div><div class=\"sr-stat\">" + G.bumps + "<small>bumps</small></div><div class=\"sr-stat\">" + G.flips + "<small>flips</small></div></div></div>" +
+        '<div><div class="sr-rank">' + (ranked ? "Checking your run…" : "Practice run (not ranked)") + '</div><ul class="sr-runs">' + lis + '</ul><div class="sr-btns"><button type="button" class="sr-go sr-again">Ride again</button><button type="button" class="sr-alt sr-lb1">Leaderboard</button></div><button type="button" class="sr-alt sr-quit2">Back to the hunt</button></div></div>';
       card.hidden = false; setBest(); beep(523, 0.2, "triangle", 0.08);
       card.querySelector(".sr-again").addEventListener("click", () => { card.hidden = true; fresh(); G.state = "run"; $(".sr-hint").style.opacity = "1"; });
+      card.querySelector(".sr-lb1").addEventListener("click", () => openBoard(card));
       card.querySelector(".sr-quit2").addEventListener("click", close);
       try { card.querySelector(".sr-again").focus({ preventScroll: true }); } catch (e) { /* ok */ }
+      if (ranked) submitRun(card, total);
+    }
+    function submitRun(card, total) {
+      const ms = srShown_(G), rk = card.querySelector(".sr-rank"), db = dayBest();
+      const say = (t) => { if (rk.isConnected) rk.textContent = t; };
+      if (db && ms >= db && BD && BD.myRank) { say("Your best today: " + msTxt(db) + " (#" + BD.myRank + " of " + BD.total + ")"); return; }
+      gas("snowSubmit", DATE, G.evIn.slice()).then((r) => {
+        BD = r.board; setDayBest(BD.myMs || r.res.ms);
+        say(r.improved ? "You’re #" + BD.myRank + " of " + BD.total + " today!" : "Your best today: " + msTxt(BD.myMs) + " (#" + BD.myRank + " of " + BD.total + ")");
+        if (r.res.ms !== ms) say("Server time " + msTxt(r.res.ms) + " · #" + BD.myRank + " of " + BD.total);
+        setStatus();
+      }).catch((e) => say(String((e && e.message) || "Couldn’t post that run.")));
     }
 
     /* ----- controls ----- */
     function pause(on) {
-      if (on && G.state === "run") { G.state = "pause"; G.was = "run"; $(".sr-pause").hidden = false; }
-      else if (!on && G.state === "pause") { G.state = "run"; $(".sr-pause").hidden = true; last = performance.now(); }
+      if (on && G.state === "run") { G.state = "pause"; $(".sr-pause").hidden = false; }
+      else if (!on && G.state === "pause") { G.state = "run"; G.acc = 0; $(".sr-pause").hidden = true; last = performance.now(); }
     }
-    stage.addEventListener("pointerdown", (e) => { if (e.target.closest("button, .sr-card")) return; G.hold = true; doJump(); });
-    ["pointerup", "pointercancel"].forEach((n) => stage.addEventListener(n, () => { G.hold = false; }));
+    const press = (v) => { G.pin = v; if (v) G.latch = true; };
+    stage.addEventListener("pointerdown", (e) => { if (e.target.closest("button, .sr-card")) return; press(true); });
+    ["pointerup", "pointercancel"].forEach((n) => stage.addEventListener(n, () => { press(false); }));
     const onKey = (e) => {
       const k = e.key;
-      if (k === " " || k === "ArrowUp" || k === "w" || k === "W") { e.preventDefault(); if (!e.repeat) { G.hold = true; doJump(); } }
+      if (k === " " || k === "ArrowUp" || k === "w" || k === "W") { e.preventDefault(); if (!e.repeat) press(true); }
       else if (k === "Escape" || k === "p" || k === "P") { e.preventDefault(); if (G.state === "run") pause(true); else if (G.state === "pause") pause(false); else if (G.state === "ready") close(); }
     };
-    const onKeyUp = (e) => { if (e.key === " " || e.key === "ArrowUp" || e.key === "w" || e.key === "W") G.hold = false; };
+    const onKeyUp = (e) => { if (e.key === " " || e.key === "ArrowUp" || e.key === "w" || e.key === "W") press(false); };
+
     const onVis = () => { if (document.hidden) pause(true); };
     document.addEventListener("keydown", onKey); document.addEventListener("keyup", onKeyUp); document.addEventListener("visibilitychange", onVis);
-    $(".sr-drop").addEventListener("click", () => { $(".sr-start").hidden = true; G.state = "run"; beep(500, 0.15, "triangle", 0.08); });
+    $(".sr-drop").addEventListener("click", () => { if (!infoDone) return; $(".sr-start").hidden = true; G.state = "run"; beep(500, 0.15, "triangle", 0.08); });
     $(".sr-quit0").addEventListener("click", close); $(".sr-quit1").addEventListener("click", close);
     $(".sr-res").addEventListener("click", () => pause(false));
     $(".sr-pz").addEventListener("click", () => pause(true));
     $(".sr-snd").addEventListener("click", () => { mute = !mute; drawSnd(); });
     try { $(".sr-drop").focus({ preventScroll: true }); } catch (e) { /* ok */ }
-    window.__snowrun = { get G() { return G; }, get C() { return C; } };
+    $(".sr-lb0").addEventListener("click", () => openBoard($(".sr-start")));
+    window.__snowrun = { get G() { return G; }, get C() { return C; }, tick: (n) => { for (let i = 0; i < n; i++) tick(); }, get ranked() { return ranked; } };
 
     function close() {
       cancelAnimationFrame(raf); window.removeEventListener("resize", layout);
@@ -4097,7 +4261,6 @@ const s = big ? 12 : 7.5, sp = bulbSprite(col, s), cy = y + sp.by;
     }
   }
 })();
-
 boot();
 </script>
 </body>
