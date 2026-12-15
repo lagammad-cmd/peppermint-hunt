@@ -719,6 +719,23 @@
   @keyframes lzhead { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
   @keyframes lzglow { from { filter: brightness(0.9); } to { filter: brightness(1.5) drop-shadow(0 0 6px #ff3b00); } }
   body.lzshake { overflow-x: hidden; }
+  /* easter egg: spam-tap the giant lizard and the Hall of the Christmas Lizard (a list of names) appears */
+  #giantliz .gl-s { pointer-events: auto; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  #giantliz.hit .gl-s { filter: brightness(1.8) drop-shadow(0 16px 16px rgba(0,0,0,0.6)); }
+  .hl-roll { position: fixed; inset: 0; z-index: 9400; background: rgba(0,10,8,0.75); display: flex; align-items: center; justify-content: center; padding: 14px; font-family: 'Nunito', system-ui, sans-serif; animation: hlin 0.3s ease-out; }
+  @keyframes hlin { from { opacity: 0; transform: scale(1.05); } to { opacity: 1; transform: none; } }
+  .hl-scroll { position: relative; width: 100%; max-width: 440px; max-height: 86vh; display: flex; flex-direction: column; box-sizing: border-box; padding: 18px 16px 14px; color: #3a2418; border-radius: 12px; background: linear-gradient(#f6e6bb, #ecd69a); border: 4px solid #a8742a; box-shadow: 0 0 0 4px #5c3a14, 0 16px 40px rgba(0,0,0,0.7); }
+  .hl-scroll h3 { margin: 0 24px 4px; text-align: center; font-family: var(--font-display); font-size: 28px; line-height: 1.05; color: #8a1424; }
+  .hl-rs { margin: 0 0 8px; text-align: center; font-weight: 800; font-size: 14px; min-height: 18px; }
+  .hl-x { appearance: none; position: absolute; top: 6px; right: 8px; width: 38px; height: 38px; border: 0; border-radius: 50%; background: transparent; color: #8a1424; font-size: 28px; line-height: 1; cursor: pointer; }
+  .hl-x:focus-visible { outline: 3px solid #8a1424; outline-offset: 2px; }
+  .hl-q { box-sizing: border-box; width: 100%; margin: 0 0 8px; padding: 9px 12px; font: 700 16px 'Nunito', system-ui, sans-serif; border: 2px solid #a8742a; border-radius: 10px; background: #fff8e4; color: #3a2418; }
+  .hl-names { list-style: none; margin: 0; padding: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; flex: 1; min-height: 80px; }
+  .hl-names li { padding: 7px 4px 7px 22px; border-bottom: 1px dotted rgba(90,58,20,0.4); font-weight: 800; font-size: 17px; position: relative; word-break: break-word; }
+  .hl-names li::before { content: "\2726"; position: absolute; left: 3px; color: #c2391f; }
+  .hl-names li span { display: block; font-weight: 600; font-size: 13px; opacity: 0.75; }
+  .hl-retry { appearance: none; cursor: pointer; margin: 4px auto; display: block; font: 900 15px 'Nunito', system-ui, sans-serif; padding: 8px 20px; border-radius: 999px; border: 2px solid #8a1424; background: transparent; color: #8a1424; }
+  @media (prefers-reduced-motion: reduce) { .hl-roll { animation: none; } }
   /* sneak peek: sample game animations */
   #peek .pk-demo { position: relative; width: 190px; height: 190px; margin: 0 auto 14px; border-radius: 14px; background: #eaf3f8; border: 3px solid #F4C54F; box-shadow: 0 6px 18px rgba(0,0,0,0.3); overflow: hidden; transform: rotate(-1.5deg); }
   #peek .pk-demo i { display: block; background-repeat: no-repeat; background-color: #fff; }
@@ -2729,10 +2746,56 @@ $("ramrun").addEventListener("animationend", (e) => { if (e.animationName === "f
       } catch (e) { /* no shake on old browsers */ }
       try { if (navigator.vibrate) navigator.vibrate([60, 90, 60, 90, 60, 90, 60, 90, 60, 90, 60, 90, 60, 90, 60, 90, 60, 90, 60]); } catch (e) { /* ok */ }
     }
-    setTimeout(() => { wrap.remove(); dim.remove(); shakes.forEach((a) => { try { a.cancel(); } catch (e) { /* ok */ } }); document.body.classList.remove("lzshake"); busy = false; }, 9600);
+    let ended = false, hits = [];
+    const end = () => { if (ended) return; ended = true; clearTimeout(tmr); wrap.remove(); dim.remove(); shakes.forEach((a) => { try { a.cancel(); } catch (e) { /* ok */ } }); document.body.classList.remove("lzshake"); busy = false; };
+    const tmr = setTimeout(end, 9600);
+    /* spam-tap the lizard while it crawls (8 taps in 4 seconds) */
+    wrap.addEventListener("pointerdown", () => {
+      const n = Date.now(); hits.push(n); hits = hits.filter((t) => n - t < 4000);
+      wrap.classList.add("hit"); setTimeout(() => wrap.classList.remove("hit"), 90);
+      if (hits.length >= 8) { hits = []; end(); if (window.__lizardHall) window.__lizardHall(); }
+    });
   }
   window.__giantLizard = crawl;
 })();
+  /* the hidden list: names come from the "LizardHall" tab of the sheet */
+  (function () {
+    let names = null, roll = null;
+    const onKey = (e) => { if (e.key === "Escape") close(); };
+    function close() { if (!roll) return; document.removeEventListener("keydown", onKey); roll.remove(); roll = null; }
+    function show() {
+      if (roll) return;
+      const m = document.createElement("div"); m.className = "hl-roll"; roll = m;
+      m.innerHTML = '<div class="hl-scroll" role="dialog" aria-label="The Hall of the Christmas Lizard"><button class="hl-x" type="button" aria-label="Close">&times;</button><h3>The Hall of the Christmas Lizard</h3><p class="hl-rs"></p><input class="hl-q" type="search" placeholder="Find a name…" aria-label="Find a name" hidden><ul class="hl-names"></ul></div>';
+      document.body.appendChild(m);
+      document.addEventListener("keydown", onKey);
+      const status = m.querySelector(".hl-rs"), ul = m.querySelector(".hl-names"), q = m.querySelector(".hl-q");
+      m.querySelector(".hl-x").addEventListener("click", close);
+      m.addEventListener("click", (e) => { if (e.target === m) close(); });
+      const draw = () => {
+        const f = q.value.trim().toLowerCase(); ul.textContent = ""; let shown = 0;
+        names.forEach((r) => {
+          if (f && r[0].toLowerCase().indexOf(f) < 0) return; shown++;
+          const li = document.createElement("li"); li.textContent = r[0];
+          if (r[1]) { const s = document.createElement("span"); s.textContent = r[1]; li.appendChild(s); }
+          ul.appendChild(li);
+        });
+        status.textContent = names.length ? ((f ? shown + " of " : "") + names.length + (names.length === 1 ? " name" : " names")) : "The scroll is blank… for now.";
+      };
+      const load = () => {
+        if (names) { q.hidden = names.length <= 12; draw(); return; }
+        status.textContent = "Unrolling the scroll…"; ul.textContent = "";
+        gas("lizardHall").then((r) => { names = (r && r.names) || []; if (m.isConnected) { q.hidden = names.length <= 12; draw(); } })
+          .catch((e) => {
+            if (!m.isConnected) return; status.textContent = (e && e.message) || "The scroll got stuck.";
+            const b = document.createElement("button"); b.type = "button"; b.className = "hl-retry"; b.textContent = "Try again"; b.addEventListener("click", load); ul.appendChild(b);
+          });
+      };
+      q.addEventListener("input", draw);
+      load(); const x = m.querySelector(".hl-x"); if (x) x.focus({ preventScroll: true });
+    }
+    window.__lizardHall = show;
+  })();
 /* ---------- Snowy Village: tap a red light, then a green light, then press and hold the word “Peppermint’s” ---------- */
 (function () {
   const MULTI = ["#ff3b4e", "#ffd23f", "#3fe38a", "#4aa8ff", "#ff7ad9"];
