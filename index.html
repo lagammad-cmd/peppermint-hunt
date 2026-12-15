@@ -1552,13 +1552,13 @@ function renderGame() {
     const win = (proof) => {
       if (won) return; won = true;
       const need = seeded ? Math.max(Number(hunt.extra) || 0, window.__spOff || 0) : 0;
-      if (need > 0) { if (howtoCard) { howtoCard.remove(); howtoCard = null; } if (howtoBtn) howtoBtn.hidden = true; below.textContent = ""; runPenalty(frameEl, hunt, need, (logs) => { game.extraLogs = logs; game.extrasDone = true; finish(proof); const h = game.held; game.held = null; if (h) showPhoto(h[0], h[1], h[2], h[3]); }); return; }
+      if (need > 0) { frameEl.style.minHeight = ""; if (howtoCard) { howtoCard.remove(); howtoCard = null; } if (howtoBtn) howtoBtn.hidden = true; below.textContent = ""; runPenalty(frameEl, hunt, need, (logs) => { game.extraLogs = logs; game.extrasDone = true; finish(proof); const h = game.held; game.held = null; if (h) showPhoto(h[0], h[1], h[2], h[3]); }); return; }
       finish(proof);
     };
     const finish = (proof) => {
       if (game) game.finishedOnce = true;
       stop();
-      if (howtoCard) { howtoCard.remove(); howtoCard = null; }
+      frameEl.style.minHeight = ""; if (howtoCard) { howtoCard.remove(); howtoCard = null; }
       if (howtoBtn) howtoBtn.hidden = true;
       below.textContent = "";
       const line = el("p", { class: "winline" });
@@ -1573,7 +1573,19 @@ function renderGame() {
     if (steps && !M.plain) {
       const seenKey = "hunt-howto-" + mode;
       let seen = false; try { seen = !!localStorage.getItem(seenKey); } catch (e) { /* fine */ }
+      // the card must never be squeezed into a short frame (e.g. a gated puzzle that hasn't loaded yet): grow the frame to fit it
+      const fitHowto = () => {
+        if (!howtoCard) return;
+        const c = howtoCard.firstChild; frameEl.style.minHeight = "";
+        const need = c.offsetHeight + 22 + 28 + 4;
+        if (frameEl.getBoundingClientRect().height < need) {
+          frameEl.style.minHeight = need + "px";
+          const over = howtoCard.scrollHeight - howtoCard.clientHeight;
+          if (over > 0) frameEl.style.minHeight = (need + over) + "px";
+        }
+      };
       const closeHowto = () => {
+        window.removeEventListener("resize", fitHowto); frameEl.style.minHeight = "";
         if (howtoCard) { howtoCard.remove(); howtoCard = null; }
         if (!game || !game.preview) { try { localStorage.setItem(seenKey, "1"); } catch (e) { /* fine */ } }
         start();   // the timer (and the server's clock) begins the moment they tap the button
@@ -1587,6 +1599,7 @@ function renderGame() {
             el("p", { class: "howto-note", text: "\u23F1 Your timer starts the moment you tap the button below! Refreshing won\u2019t reset it." }),
             el("button", { type: "button", class: "btn primary", text: "Got it, start my timer", onclick: closeHowto })));
         frameEl.appendChild(howtoCard);
+        fitHowto(); window.addEventListener("resize", fitHowto);
         const gb = howtoCard.querySelector("button"); if (gb) gb.focus({ preventScroll: true });
       };
       howtoBtn = el("button", { type: "button", class: "howto-help", onclick: openHowto }, el("b", { "aria-hidden": "true", text: "?" }), "How to play");
