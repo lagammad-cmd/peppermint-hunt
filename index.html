@@ -576,6 +576,13 @@
   .lb-row.me { background: #FBEBC0; border-left-color: var(--gold); }
   .rk { position: relative; margin-top: 4px; }
   .rk::before { content: ""; position: absolute; left: 50%; top: -6px; width: 12px; height: 7px; margin-left: -6px; background: var(--gold); border-radius: 3px 3px 1px 1px; }
+  /* played every one of the 14 puzzle days: a glowing candy-cane border around the row */
+  .lb-row.cane { position: relative; animation: caneGlow 2.4s ease-in-out infinite; }
+  .lb-row.cane::after { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 4px; pointer-events: none; background: repeating-linear-gradient(45deg, #D2202F 0 9px, #ffffff 9px 18px); background-size: 25.46px 25.46px; animation: caneSlide 1.1s linear infinite;
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+  @keyframes caneSlide { to { background-position: 25.46px 0; } }
+  @keyframes caneGlow { 0%, 100% { box-shadow: 0 0 6px 1px rgba(255,255,255,.55), 0 0 12px 2px rgba(210,32,47,.35); } 50% { box-shadow: 0 0 12px 3px rgba(255,255,255,.85), 0 0 20px 5px rgba(210,32,47,.6); } }
+  @media (prefers-reduced-motion: reduce) { .lb-row.cane, .lb-row.cane::after { animation: none; } }
   /* top three: maroon with a twinkling string of lights around the row */
   .lb-row.top3 { position: relative; margin: 8px 6px; padding: 12px 12px; border-left: 0; color: #fff;
     background: linear-gradient(135deg, #7A1F3C, #4B1229) !important; box-shadow: 0 4px 0 rgba(0,0,0,0.25), inset 0 0 18px rgba(244,197,79,0.18); }
@@ -837,7 +844,21 @@
   #theatre .vl-title { font-size: clamp(20px, 5.4vw, 30px); line-height: 1.05; max-width: calc(100% - 64px); }
   #village .vl-flash { position: absolute; inset: 0; background: #fff; pointer-events: none; animation: vlflash 0.9s ease-out forwards; z-index: 5; }
   @keyframes vlflash { 0% { opacity: 0; } 35% { opacity: 1; } 100% { opacity: 0; } }
+
+  /* season badge */
+  #badgebar { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; margin: 10px auto; padding: 10px 14px; max-width: 520px; border-radius: 16px; background: rgba(255,244,214,0.95); border: 3px solid #E2B53C; color: #7A1228; font-weight: 800; text-align: center; }
+  #badgeov { position: fixed; inset: 0; z-index: 5000; display: flex; flex-direction: column; color: #fff; background: radial-gradient(ellipse at 50% 0, #1d6a4b, #0f2a1f 70%); padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  #badgeov .bstage { flex: 1; min-height: 240px; position: relative; }
+  #badgeov .bstage img.flat { position: absolute; inset: 0; margin: auto; max-width: 70%; max-height: 80%; }
+  #badgeov .bcap { text-align: center; padding: 2px 18px 8px; font-family: Georgia, "Times New Roman", serif; }
+  #badgeov .bk { margin: 0; font-size: 12px; letter-spacing: 0.28em; color: #E2B53C; }
+  #badgeov .bn { margin: 4px 0 0; font-size: clamp(24px, 7vw, 34px); font-style: italic; font-weight: 700; overflow-wrap: anywhere; }
+  #badgeov .bt { margin: 2px 0 0; font-size: clamp(19px, 5vw, 24px); font-weight: 700; color: #FFE9B0; }
+  #badgeov .bd { margin: 6px 0 0; font-size: 15px; color: #d6e4dc; }
+  #badgeov .bm { margin: 10px auto 0; max-width: 460px; font-size: 16px; font-style: italic; }
+  #badgeov .bclose { align-self: center; margin: 4px 0 18px; }
 </style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/"}}</script>
 </head>
 <body>
 <canvas id="snow" aria-hidden="true"></canvas>
@@ -2373,7 +2394,7 @@ function renderBoard() {
   const rows = full ? d.rows : d.rows.filter((r, i) => i < 10 || r.me);
   const gap = !full && d.rows.length > 10 && d.rows[10] && d.rows[10].rank > 11;
 
-  const rowEl = (r) => el("li", { class: "lb-row" + (r.me ? " me" : "") + (r.rank <= 3 ? " top3" : "") + (r.cls ? " " + r.cls : "") },
+  const rowEl = (r) => el("li", { class: "lb-row" + (r.me ? " me" : "") + (r.rank <= 3 ? " top3" : "") + (r.cls ? " " + r.cls : "") + (r.cane ? " cane" : "") },
     el("span", { class: "rk" + (r.rank <= 3 ? " r" + r.rank : ""), text: String(r.rank) }),
     el("span", { class: "nm" }, (tab === "season" && r.rank <= 3) ? lizardBadge() : null, el("span", { class: "nt", text: rowName(r) + pawTag(r) }), r.tag ? el("span", { class: "tg", text: r.tag }) : null, r.hat ? hatBadge() : null,
       full && r.email && r.email !== r.name ? el("small", { text: r.email }) : null),
@@ -2423,7 +2444,7 @@ async function loadBoardScreen() {
     syncClock(d.serverNow);
     if (d.fx && window.__runEgg) window.__runEgg(d.fx);
     const col = (title, rows, kind) => el("div", { class: "panel" }, el("h2", { text: title }),
-      rows.length ? el("ol", { class: "rows" }, rows.map((r) => el("li", { class: "lb-row" + (r.rank <= 3 ? " top3" : "") + (r.cls ? " " + r.cls : "") },
+      rows.length ? el("ol", { class: "rows" }, rows.map((r) => el("li", { class: "lb-row" + (r.rank <= 3 ? " top3" : "") + (r.cls ? " " + r.cls : "") + (r.cane ? " cane" : "") },
         el("span", { class: "rk" + (r.rank <= 3 ? " r" + r.rank : ""), text: String(r.rank) }),
         el("span", { class: "nm" }, (kind === "season" && r.rank <= 3) ? lizardBadge() : null, el("span", { class: "nt", text: r.name + pawTag(r) }), r.tag ? el("span", { class: "tg", text: r.tag }) : null, r.hat ? hatBadge() : null),
         el("span", { class: "val", text: kind === "season"
@@ -2441,7 +2462,7 @@ async function loadBoardScreen() {
 function loadBoardScreenLater() { const h = () => { if (!document.hidden) { document.removeEventListener("visibilitychange", h); loadBoardScreen(); } }; document.addEventListener("visibilitychange", h); }
 function startBoardScreen() {
   document.body.classList.add("screen");
-  $("play").hidden = true; $("lede").hidden = true; $("viewbar").hidden = true;
+  ["play", "lede", "viewbar"].forEach((id) => { const e = $(id); if (e) e.hidden = true; });   // the student page has no viewbar
   $("dateLabel").textContent = "· Leaderboard";
   loadBoardScreen();
 }
@@ -2464,7 +2485,8 @@ function applyToday(t) {
     studentTimer = setTimeout(refreshToday, Math.min(Math.max(0, t.opensAt - nowMs()) + Math.random() * 12000, 2000000000));
     return;
   }
-  showMessage("No hunt right now", "The elves are still wrapping the next clue. Check back soon.");
+  if (badgeDay) showMessage("No puzzle today", "Peppermint made you a season badge instead. Tap \u201cSee my badge\u201d above.");
+  else showMessage("No hunt right now", "The elves are still wrapping the next clue. Check back soon.");
   $("dateLabel").textContent = "";
 }
 async function refreshToday() {
@@ -2476,6 +2498,7 @@ function pollToday() {
     if (!document.hidden) {
       try {
         const s = await gas("todaySig"); syncClock(s.serverNow); if (window.__setShow) window.__setShow(s.show);
+        if (s.badge && !!s.badge.on !== badgeOn) { setupBadge(s.badge); if (!game) await refreshToday(); }
         if (s.today !== watchedKey || (s.sig !== todaySigStr && !game)) await refreshToday();
       } catch (e) { /* try again next time */ }
     }
@@ -2496,13 +2519,57 @@ async function boot() {
   if (b.yeti && window.__runEgg) window.__runEgg(b.yeti);
   if (b.south && window.__runEgg) window.__runEgg(b.south);
   if (WANT_RANK > 0 && !BOARD_ONLY) gas("setRank", WANT_RANK).then((r) => { if (r && r.ok && r.code && window.__runEgg) window.__runEgg(r.code); }).catch(() => {});
-  syncClock(b.serverNow); if (window.__setShow) window.__setShow(b.show); window.__sp = Number(b.sp) || 0; myEmail = b.email; myName = b.name; isTeacher = b.isAdmin; showNames = b.showNames; OPEN_HOUR = b.openHour || 8;
+  syncClock(b.serverNow); if (window.__setShow) window.__setShow(b.show); window.__sp = Number(b.sp) || 0; myEmail = b.email; myName = b.name; isTeacher = b.isAdmin; showNames = b.showNames; OPEN_HOUR = b.openHour || 8; setupBadge(b.badge);
   if (BOARD_ONLY) { startBoardScreen(); return; }
   const F = b.first;   // today's puzzle and the board, sent along with boot so sign-in is one request
   if (F && F.board) { try { takeBoard(F.board); } catch (e) { loadBoard(); } startBoardRefresh(); } else { loadBoard(); startBoardRefresh(); }
     if (isTeacher) { showMessage("Teacher account", "You are signed in as a teacher. Please use the teacher page, so your own plays are not added to the leaderboard."); return; }
   if (F && F.today) applyToday(F.today); else await refreshToday();
   pollToday();
+}
+
+/* ---------- season badge: opens at 8 AM on the badge day and stays open ---------- */
+let badgeOn = false, badgeDay = false, badgeMount = null;
+const BADGE_IMG = { front: "./vendor/badge-front.webp", back: "./vendor/badge-back.png" };
+const BADGE_RIM = { gold: "#d4af37", silver: "#c0c8d2", red: "#c41e3a", green: "#1f8a55" };
+function setupBadge(info) {
+  badgeOn = !!(info && info.on); badgeDay = !!(info && info.on && info.today);
+  const old = $("badgebar"); if (old) old.remove();
+  if (!badgeOn) return;
+  $("lounge").after(el("section", { id: "badgebar" }, el("span", { text: "Your season badge is ready!" }),
+    el("button", { type: "button", class: "btn primary", text: "See my badge", onclick: openBadge })));
+}
+function closeBadge() {
+  if (badgeMount) { try { badgeMount.dispose(); } catch (e) { /* gone */ } badgeMount = null; }
+  const ov = $("badgeov"); if (ov) ov.remove();
+}
+window.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("badgeov")) closeBadge(); });
+async function openBadge() {
+  if ($("badgeov")) return;
+  const stage = el("div", { class: "bstage" });
+  const cap = el("div", { class: "bcap" }, el("p", { class: "bk", text: "LOADING YOUR BADGE…" }));
+  const close = el("button", { type: "button", class: "btn bclose", text: "Close", onclick: closeBadge });
+  document.body.appendChild(el("div", { id: "badgeov", role: "dialog", "aria-label": "Season badge" }, stage, cap, close));
+  close.focus({ preventScroll: true });
+  let r;
+  try { r = await gasRetry(2, "myBadge"); } catch (e) { cap.textContent = ""; cap.appendChild(el("p", { class: "bd", text: friendly(e) })); return; }
+  if (!$("badgeov")) return;
+  cap.textContent = "";
+  if (!r || !r.ok) { cap.appendChild(el("p", { class: "bd", text: "Your badge isn\u2019t open yet. Check back at 8:00 AM." })); return; }
+  cap.append(el("p", { class: "bk", text: "PEPPERMINT\u2019S SCAVENGER HUNT 2026" }), el("p", { class: "bn", text: r.name || "" }));
+  if (r.title) cap.appendChild(el("p", { class: "bt", text: r.title }));
+  if (r.line) cap.appendChild(el("p", { class: "bd", text: r.line }));
+  if (r.days) cap.appendChild(el("p", { class: "bd", text: r.days }));
+  cap.appendChild(el("p", { class: "bm", text: r.msg || "" }));
+  if (r.tier === "none") return;
+  const imgs = window.__badgeImgs || BADGE_IMG;
+  try {
+    const m = await import(window.__badgeUrl || "./vendor/badge.js");
+    if (!$("badgeov")) return;
+    badgeMount = m.mountBadge(stage, { rim: BADGE_RIM[r.tier] || BADGE_RIM.gold, front: imgs.front, back: imgs.back });
+  } catch (e) {
+    if ($("badgeov")) stage.appendChild(el("img", { class: "flat", src: imgs.front, alt: "Peppermint" }));   // no 3D on this device: show the picture
+  }
 }
 
 /* ---------- little surprises ---------- */
