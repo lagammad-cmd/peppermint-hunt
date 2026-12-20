@@ -2528,7 +2528,7 @@ async function boot() {
   pollToday();
 }
 
-/* ---------- season badge: opens at 8 AM on the badge day and stays open ---------- */
+/* ---------- season badge: opens at 7:55 AM on the badge day and stays open ---------- */
 let badgeOn = false, badgeDay = false, badgeMount = null;
 const BADGE_IMG = { front: "./vendor/badge-front.webp", back: "./vendor/badge-back.png" };
 const BADGE_RIM = { gold: "#d4af37", silver: "#c0c8d2", red: "#c41e3a", green: "#1f8a55" };
@@ -2555,7 +2555,7 @@ async function openBadge() {
   try { r = await gasRetry(2, "myBadge"); } catch (e) { cap.textContent = ""; cap.appendChild(el("p", { class: "bd", text: friendly(e) })); return; }
   if (!$("badgeov")) return;
   cap.textContent = "";
-  if (!r || !r.ok) { cap.appendChild(el("p", { class: "bd", text: "Your badge isn\u2019t open yet. Check back at 8:00 AM." })); return; }
+  if (!r || !r.ok) { cap.appendChild(el("p", { class: "bd", text: "Your badge isn\u2019t open yet. Check back at 7:55 AM." })); return; }
   cap.append(el("p", { class: "bk", text: "PEPPERMINT\u2019S SCAVENGER HUNT 2026" }), el("p", { class: "bn", text: r.name || "" }));
   if (r.title) cap.appendChild(el("p", { class: "bt", text: r.title }));
   if (r.line) cap.appendChild(el("p", { class: "bd", text: r.line }));
